@@ -92,7 +92,7 @@ O patch inicial contém os cinco PARs ligados ao SL3000: PAR 1 MiniMen MMT155 RG
 
 Em Espetáculo → Fixtures e patch, adicione, edite, duplique ou copie funções entre perfis de igual tamanho. O editor verifica sobreposição de endereços. A sonda manual aplica um canal por até 3 segundos e permite registrar a função observada. Ative antes a interface em Configurações → Saída DMX USB. Canais desconhecidos podem acionar estrobo ou programas. Observe as luminárias e interrompa o teste se necessário.
 
-Em Espetáculo → Cenas, escolha cores por aparelho, salve e execute cenas. Para a saída física, autorize a interface e arme o controle com intensidade acima de zero. Em Configurações → Entrada de áudio, selecione uma entrada de captura ou um retorno local WASAPI. A seleção pode variar por espetáculo. Ajuda → Guia de uso explica o fluxo.
+Em Espetáculo → Cenas, escolha cores por aparelho, salve e execute cenas. Para a saída física, autorize a interface e arme o controle com intensidade acima de zero. Em Configurações → Entrada de áudio, selecione uma entrada de captura ou um retorno local WASAPI — para a Yamaha MG-XU use "Entrada / Linha (2- MG-XU)". A seleção pode variar por espetáculo. Ajuda → Guia de uso explica o fluxo, traz instruções por interface (SL3000 USB, Lumikit PRO 2 RDM Art-Net e USB DMX genéricas) e um checklist de diagnóstico para "nada acontece".
 
 Não foi localizada uma tabela DMX confiável do MiniMen MMT155. O software não identifica a cor emitida sem observação humana. A sonda e os perfis ainda exigem validação física por canal.
 
