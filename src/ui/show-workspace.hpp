@@ -1,0 +1,95 @@
+#pragma once
+#include "sole/lighting.hpp"
+#include "sole/audio-bands.hpp"
+#include "sole/artnet.hpp"
+#include "open-dmx.hpp"
+#include <QColor>
+#include <QDialog>
+#include <QJsonObject>
+#include <QMap>
+#include <QObject>
+#include <QStringList>
+#include <functional>
+#include <vector>
+class QTimer;
+
+struct ShowChannel {
+    QString role = "Não identificado";
+    int idle = 0;
+};
+struct ShowFixture {
+    QString id, name;
+    int address = 1;
+    std::vector<ShowChannel> channels;
+    int x = 500, y = 250, angle = 90;
+    int effect = 0;
+};
+inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição"};
+struct ShowScene {
+    QString name;
+    QMap<QString, QColor> colors;
+    QMap<QString, std::vector<int>> values;
+};
+
+class ShowWorkspace : public QObject {
+public:
+    ShowWorkspace(QWidget* parent, const sole::LightingState& state,
+                  std::function<bool()> audioRunning, std::function<sole::BandLevels()> levels,
+                  std::function<QString()> audioDevice, std::function<void(QString)> selectAudio,
+                  std::function<void(const std::vector<QColor>&)> preview);
+    void newProject();
+    void openProject();
+    void saveProject(bool saveAs = false);
+    void fixtures();
+    void scenes();
+    void output();
+    bool prepareDemo();
+    bool usbActive() const { return outputEnabled_; }
+    QString usbName() const { return outputSerial_; }
+    void guide();
+    void blackout();
+    const std::vector<ShowFixture>& visualFixtures() const { return fixtures_; }
+    bool updateVisual(const ShowFixture& fixture, QString* error = nullptr);
+    QString addVisual(const QString& source = {});
+    void removeVisual(const QString& id);
+    void moveVisual(const QString& id, int x, int y);
+    void setVisualColor(const QString& id, QColor color);
+    void setRawValues(const QString& id, const std::vector<int>& values);
+    std::vector<int> rawValues(const QString& id) const;
+    QColor visualColor(const QString& id) const { return colors_.value(id, QColor(0,0,0)); }
+    sole::DmxFrame outputFrame() const { return state_.armed() ? frame() : sole::DmxFrame{}; }
+    bool canClose() { return discardAllowed(); }
+    void followAudio() { audioFollow_ = true; rawOverrides_.clear(); }
+    void audioSelectionChanged() { changed(); }
+private:
+    QWidget* parent_;
+    const sole::LightingState& state_;
+    std::function<bool()> audioRunning_;
+    std::function<sole::BandLevels()> levels_;
+    std::function<QString()> audioDevice_;
+    std::function<void(QString)> selectAudio_;
+    std::function<void(const std::vector<QColor>&)> preview_;
+    std::vector<ShowFixture> fixtures_;
+    std::vector<ShowScene> scenes_;
+    QMap<QString, QColor> colors_;
+    QMap<QString, std::vector<int>> rawOverrides_;
+    QString path_;
+    bool dirty_ = false;
+    bool audioFollow_ = true, outputEnabled_ = false;
+    bool provisionalDemo_ = false;
+    OpenDmx dmx_;
+    QTimer* timer_;
+    QDialog* fixtureDialog_ = nullptr;
+    QDialog* sceneDialog_ = nullptr;
+    QDialog* outputDialog_ = nullptr;
+    QString outputSerial_;
+    int probeFixture_ = -1, probeChannel_ = 0, probeValue_ = 0;
+    qint64 probeUntil_ = 0;
+    void defaults();
+    bool discardAllowed();
+    void tick();
+    void changed() { dirty_ = true; }
+    bool validPatch(QString* reason = nullptr) const;
+    bool mapped(const ShowFixture& f) const;
+    sole::DmxFrame frame() const;
+};

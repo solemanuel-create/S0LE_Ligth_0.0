@@ -1,0 +1,212 @@
+#include "composition-view.hpp"
+#include <QComboBox>
+#include <QColorDialog>
+#include <QFormLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+CompositionView::CompositionView(const sole::LightingState& state) : state_(state) {
+    setMinimumSize(360, 260); setMouseTracking(true);
+}
+void CompositionView::bind(ShowWorkspace* w) { workspace_ = w; update(); }
+void CompositionView::select(QString id) { selected_ = id; update(); }
+void CompositionView::setShowColors(const std::vector<QColor>& colors) { colors_ = colors; update(); }
+void CompositionView::setAudioPreview(sole::BandLevels, bool active) { audio_ = active; update(); }
+bool CompositionView::toggleDemo() { demo_=!demo_; update(); return demo_; }
+QRectF CompositionView::area() const { return QRectF(24, 48, qMax(1, width()-48), qMax(1, height()-86)); }
+QPointF CompositionView::point(const ShowFixture& f) const {
+    auto a = area(); return {a.left()+a.width()*f.x/1000, a.top()+a.height()*f.y/1000};
+}
+void CompositionView::paintEvent(QPaintEvent*) {
+    QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
+    QLinearGradient bg(0,0,width(),height()); bg.setColorAt(0,QColor("#121f2d")); bg.setColorAt(1,QColor("#101721"));
+    p.setPen(Qt::NoPen); p.setBrush(bg); p.drawRoundedRect(rect(),14,14);
+    auto a = area();
+    p.setPen(QPen(QColor("#29404f"),1));
+    for (int i=0;i<=20;++i) {
+        double x=a.left()+a.width()*i/20, y=a.top()+a.height()*i/20;
+        p.drawLine(QPointF(x,a.top()),QPointF(x,a.bottom()));
+        p.drawLine(QPointF(a.left(),y),QPointF(a.right(),y));
+    }
+    p.setPen(QPen(QColor("#467283"),1)); p.setBrush(Qt::NoBrush); p.drawRect(a);
+    p.save(); p.setClipRect(a);
+    if (workspace_) {
+        const auto& fixtures = workspace_->visualFixtures();
+        const std::array<QColor,5> palette{QColor("#f45b69"),QColor("#448aff"),QColor("#aa69ff"),
+                                           QColor("#42d4b4"),QColor("#ffae52")};
+        auto colorAt = [&](int i) {
+            if (demo_) return palette[std::size_t(i)%palette.size()];
+            return i<int(colors_.size()) ? colors_[i] : QColor(0,0,0);
+        };
+        for (int i=0;i<int(fixtures.size());++i) {
+            const auto& f=fixtures[i]; QPointF origin=point(f);
+            QColor c = colorAt(i);
+            if (c.red() || c.green() || c.blue()) {
+                double rad=f.angle*std::numbers::pi/180.0, length=qMin(a.width(),a.height())*.42;
+                QPointF dir(std::cos(rad),std::sin(rad)), side(-dir.y(),dir.x());
+                QPointF end=origin+dir*length;
+                QPolygonF beam; beam << origin << end+side*length*.25 << end-side*length*.25;
+                QLinearGradient g(origin,end); QColor bright=c; bright.setAlpha(150);
+                QColor fade=c; fade.setAlpha(12); g.setColorAt(0,bright); g.setColorAt(1,fade);
+                p.setPen(Qt::NoPen); p.setBrush(g); p.drawPolygon(beam);
+            }
+        }
+        for (int i=0;i<int(fixtures.size());++i) {
+            const auto& f=fixtures[i]; QPointF pos=point(f);
+            bool selected=f.id==selected_;
+            QColor c=colorAt(i);
+            p.setPen(QPen(selected ? QColor("#80f3de") : QColor("#53788a"), selected ? 2.5 : 1.2));
+            p.setBrush(QColor("#203543")); p.drawRoundedRect(QRectF(pos.x()-12,pos.y()-9,24,18),4,4);
+            p.setPen(Qt::NoPen); p.setBrush(c == QColor(0,0,0) ? QColor("#5d8697") : c);
+            p.drawEllipse(pos,4,4);
+            p.setPen(selected ? QColor("#a5ffe8") : QColor("#c1d3df"));
+            p.drawText(QRectF(pos.x()-36,pos.y()+11,72,18),Qt::AlignCenter,QString("%1 · %2").arg(i+1).arg(f.address,3,10,QLatin1Char('0')));
+        }
+    }
+    p.restore();
+    p.setPen(QColor("#a9c5d4"));
+    p.drawText(QRect(24,8,width()-48,30),Qt::AlignVCenter|Qt::AlignLeft,"PLANTA  /  COMPOSIÇÃO LOCAL");
+    p.drawText(QRect(24,height()-32,width()-48,24),Qt::AlignVCenter|Qt::AlignRight,
+               demo_ ? "DEMONSTRAÇÃO  /  SOMENTE LOCAL" : audio_ ? "ÁUDIO  /  PRÉVIA" : "Selecione e arraste um aparelho");
+}
+void CompositionView::mousePressEvent(QMouseEvent* e) {
+    if (!workspace_ || e->button()!=Qt::LeftButton) return;
+    QPointF mouse=e->position(); QString hit; double best=22;
+    for (const auto& f : workspace_->visualFixtures()) {
+        auto d=point(f)-mouse; double distance=std::hypot(d.x(),d.y());
+        if (distance<best) { best=distance; hit=f.id; }
+    }
+    select(hit); dragging_=!hit.isEmpty();
+    if (onSelect) onSelect(hit);
+}
+void CompositionView::mouseMoveEvent(QMouseEvent* e) {
+    if (!dragging_ || !workspace_ || !(e->buttons() & Qt::LeftButton)) return;
+    auto a=area(); auto pos=e->position();
+    workspace_->moveVisual(selected_,int((pos.x()-a.left())*1000/a.width()),int((pos.y()-a.top())*1000/a.height()));
+    if (onMove) onMove(selected_); update();
+}
+void CompositionView::mouseReleaseEvent(QMouseEvent*) { dragging_=false; }
+
+CompositionInspector::CompositionInspector(ShowWorkspace& workspace, CompositionView* view, QWidget* parent)
+    : QDockWidget("Propriedades",parent), workspace_(workspace), view_(view) {
+    setObjectName("compositionInspector"); setMinimumWidth(330);
+    auto* body=new QWidget; auto* layout=new QVBoxLayout(body);
+    auto* actions=new QHBoxLayout;
+    auto* add=new QPushButton("+ Adicionar"); auto* copy=new QPushButton("Duplicar"); auto* remove=new QPushButton("Excluir");
+    actions->addWidget(add); actions->addWidget(copy); actions->addWidget(remove); layout->addLayout(actions);
+    auto* demo=new QPushButton("Demonstrar na planta"); layout->addWidget(demo);
+    connect(demo,&QPushButton::clicked,this,[this,demo] {
+        bool active=view_->toggleDemo(); demo->setText(active ? "Encerrar demonstração" : "Demonstrar na planta");
+    });
+    auto* form=new QFormLayout; layout->addLayout(form);
+    name_=new QLineEdit; form->addRow("Nome",name_);
+    address_=new QSpinBox; address_->setRange(1,512); form->addRow("Endereço DMX",address_);
+    count_=new QSpinBox; count_->setRange(1,512); form->addRow("Canais",count_);
+    auto makePosition=[&](int max, const QString& suffix) {
+        auto* s=new QSpinBox; s->setRange(0,max); s->setSuffix(suffix); return s;
+    };
+    x_=makePosition(1000," / 1000"); y_=makePosition(1000," / 1000"); angle_=makePosition(359,"°");
+    form->addRow("Posição X",x_); form->addRow("Posição Y",y_); form->addRow("Direção",angle_);
+    effect_=new QComboBox; effect_->addItems(audioEffects); form->addRow("Efeito de áudio",effect_);
+    apply_=new QPushButton("Aplicar propriedades"); layout->addWidget(apply_);
+    color_=new QPushButton("Cor de prévia / controle"); layout->addWidget(color_);
+    auto* profile=new QPushButton("Editar perfis e funções"); layout->addWidget(profile);
+    channels_=new QTableWidget(0,3); channels_->setHorizontalHeaderLabels({"Canal","Função","Valor"});
+    channels_->verticalHeader()->hide();
+    channels_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+    channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
+    channels_->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Fixed);
+    channels_->setColumnWidth(2,78); layout->addWidget(channels_,1);
+    raw_=new QPushButton("Aplicar valores DMX"); layout->addWidget(raw_);
+    status_=new QLabel("Selecione um aparelho na planta."); status_->setWordWrap(true); layout->addWidget(status_);
+    setWidget(body);
+    connect(add,&QPushButton::clicked,this,[this] {
+        auto id=workspace_.addVisual(); if (id.isEmpty()) { status_->setText("Sem espaço no universo DMX."); return; }
+        select(id);
+    });
+    connect(copy,&QPushButton::clicked,this,[this] {
+        if (!current()) return;
+        auto id=workspace_.addVisual(selected_); if (id.isEmpty()) { status_->setText("Sem espaço no universo DMX."); return; }
+        select(id);
+    });
+    connect(remove,&QPushButton::clicked,this,[this] {
+        if (!current()) return;
+        if (QMessageBox::question(this,"Excluir aparelho","Remover o aparelho selecionado da planta e das cenas?")
+            != QMessageBox::Yes) return;
+        workspace_.removeVisual(selected_); selected_.clear(); refresh();
+    });
+    connect(apply_,&QPushButton::clicked,this,[this] {
+        if (!current()) return;
+        auto f=*current(); f.name=name_->text().trimmed(); f.address=address_->value();
+        f.channels.resize(count_->value()); f.x=x_->value(); f.y=y_->value(); f.angle=angle_->value();
+        f.effect=effect_->currentIndex();
+        QString error;
+        if (!workspace_.updateVisual(f,&error)) { status_->setText(error); return; }
+        load(); status_->setText("Propriedades aplicadas.");
+    });
+    connect(color_,&QPushButton::clicked,this,[this] {
+        if (!current()) return;
+        auto c=QColorDialog::getColor(workspace_.visualColor(selected_),this,"Cor do aparelho");
+        if (c.isValid()) { workspace_.setVisualColor(selected_,c); view_->update(); status_->setText("Cor aplicada à prévia. Arme a saída para transmitir."); }
+    });
+    connect(profile,&QPushButton::clicked,this,[this] { workspace_.fixtures(); refresh(); });
+    connect(raw_,&QPushButton::clicked,this,[this] {
+        if (!current()) return;
+        std::vector<int> values;
+        for (int i=0;i<channels_->rowCount();++i)
+            values.push_back(static_cast<QSpinBox*>(channels_->cellWidget(i,2))->value());
+        workspace_.setRawValues(selected_,values); view_->update();
+        status_->setText("Valores diretos aplicados. A saída física exige interface ativa e controle armado.");
+    });
+    refresh();
+}
+const ShowFixture* CompositionInspector::current() const {
+    for (const auto& f:workspace_.visualFixtures()) if (f.id==selected_) return &f;
+    return nullptr;
+}
+void CompositionInspector::select(QString id) { selected_=id; view_->select(id); load(); }
+void CompositionInspector::refresh() {
+    if (!current()) {
+        const auto& fs=workspace_.visualFixtures();
+        selected_=fs.empty() ? QString() : fs.front().id;
+    }
+    view_->select(selected_); load();
+}
+void CompositionInspector::updatePosition() {
+    if (auto* f=current()) { x_->setValue(f->x); y_->setValue(f->y); }
+}
+void CompositionInspector::load() {
+    auto* f=current();
+    for (auto* w : std::initializer_list<QWidget*>{name_,address_,count_,x_,y_,angle_,effect_,apply_,color_,raw_,channels_})
+        w->setEnabled(f!=nullptr);
+    channels_->setRowCount(0);
+    if (!f) { name_->clear(); status_->setText("Selecione ou adicione um aparelho."); return; }
+    name_->setText(f->name); address_->setValue(f->address); count_->setValue(int(f->channels.size()));
+    x_->setValue(f->x); y_->setValue(f->y); angle_->setValue(f->angle);
+    effect_->setCurrentIndex(f->effect);
+    auto values=workspace_.rawValues(selected_);
+    channels_->setRowCount(int(f->channels.size()));
+    for (int i=0;i<int(f->channels.size());++i) {
+        auto* number=new QTableWidgetItem(QString::number(i+1));
+        auto* role=new QTableWidgetItem(f->channels[i].role);
+        number->setFlags(number->flags() & ~Qt::ItemIsEditable);
+        role->setFlags(role->flags() & ~Qt::ItemIsEditable);
+        channels_->setItem(i,0,number); channels_->setItem(i,1,role);
+        auto* v=new QSpinBox; v->setRange(0,255); v->setValue(i<int(values.size()) ? values[i] : 0);
+        channels_->setCellWidget(i,2,v);
+    }
+    status_->setText("Arraste na planta ou edite os valores e aplique.");
+}

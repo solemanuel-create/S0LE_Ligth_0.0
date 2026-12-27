@@ -1,0 +1,260 @@
+{
+    "audioDevice": "{0.0.1.00000000}.{c6f2645c-56bb-4e7e-9da2-236f7f38f800}",
+    "fixtures": [
+        {
+            "address": 1,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Branco"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Estrobo"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "id": "par-1",
+            "name": "MiniMen MMT155 / 1",
+            "x": 160,
+            "y": 240
+        },
+        {
+            "address": 17,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Branco"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Estrobo"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "id": "par-2",
+            "name": "MiniMen MMT155 / 2",
+            "x": 330,
+            "y": 240
+        },
+        {
+            "address": 33,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "id": "par-3",
+            "name": "PAR LED RGB / 3",
+            "x": 500,
+            "y": 240
+        },
+        {
+            "address": 49,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Branco"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "id": "par-4",
+            "name": "PAR LED RGBW / 4",
+            "x": 670,
+            "y": 240
+        },
+        {
+            "address": 65,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "id": "par-5",
+            "name": "PAR LED RGB / 5",
+            "x": 840,
+            "y": 240
+        }
+    ],
+    "liveColors": {
+        "par-1": "#030005",
+        "par-2": "#030005",
+        "par-3": "#030005",
+        "par-4": "#030005",
+        "par-5": "#030005"
+    },
+    "liveValues": {
+    },
+    "provisionalDemo": true,
+    "scenes": [
+        {
+            "colors": {
+                "par-1": "#b40000",
+                "par-2": "#b40000",
+                "par-3": "#b40000",
+                "par-4": "#b40000",
+                "par-5": "#b40000"
+            },
+            "name": "LOW / Vermelho",
+            "values": {
+            }
+        },
+        {
+            "colors": {
+                "par-1": "#0000b4",
+                "par-2": "#0000b4",
+                "par-3": "#0000b4",
+                "par-4": "#0000b4",
+                "par-5": "#0000b4"
+            },
+            "name": "MID / Azul",
+            "values": {
+            }
+        },
+        {
+            "colors": {
+                "par-1": "#6900b4",
+                "par-2": "#6900b4",
+                "par-3": "#6900b4",
+                "par-4": "#6900b4",
+                "par-5": "#6900b4"
+            },
+            "name": "HI / Violeta",
+            "values": {
+            }
+        }
+    ],
+    "version": 1
+}

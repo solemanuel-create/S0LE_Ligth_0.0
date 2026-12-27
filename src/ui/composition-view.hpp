@@ -1,0 +1,56 @@
+#pragma once
+#include "show-workspace.hpp"
+#include <QDockWidget>
+#include <QWidget>
+#include <functional>
+class QSpinBox;
+class QLineEdit;
+class QComboBox;
+class QTableWidget;
+class QLabel;
+class QPushButton;
+
+class CompositionView : public QWidget {
+public:
+    explicit CompositionView(const sole::LightingState& state);
+    void bind(ShowWorkspace* workspace);
+    void select(QString id);
+    void setShowColors(const std::vector<QColor>& colors);
+    void setAudioPreview(sole::BandLevels, bool active);
+    bool toggleDemo();
+    std::function<void(QString)> onSelect;
+    std::function<void(QString)> onMove;
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+private:
+    const sole::LightingState& state_;
+    ShowWorkspace* workspace_ = nullptr;
+    std::vector<QColor> colors_;
+    QString selected_;
+    bool dragging_ = false, audio_ = false, demo_ = false;
+    QRectF area() const;
+    QPointF point(const ShowFixture&) const;
+};
+
+class CompositionInspector : public QDockWidget {
+public:
+    CompositionInspector(ShowWorkspace& workspace, CompositionView* view, QWidget* parent);
+    void select(QString id);
+    void refresh();
+    void updatePosition();
+private:
+    ShowWorkspace& workspace_;
+    CompositionView* view_;
+    QString selected_;
+    QLineEdit* name_;
+    QSpinBox *address_, *count_, *x_, *y_, *angle_;
+    QComboBox* effect_;
+    QTableWidget* channels_;
+    QLabel* status_;
+    QPushButton *apply_, *color_, *raw_;
+    const ShowFixture* current() const;
+    void load();
+};
