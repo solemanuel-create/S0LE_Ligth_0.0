@@ -1,7 +1,7 @@
 {
   "version": 6,
   "configurePresets": [
-    { "name": "vs2026", "generator": "Visual Studio 18 2026", "architecture": "x64", "toolset": "v143", "binaryDir": "${sourceDir}/build/vs2026" }
+    { "name": "vs2026", "generator": "Visual Studio 18 2026", "architecture": "x64", "toolset": "v145", "binaryDir": "${sourceDir}/build/vs2026-v145" }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "vs2026", "configuration": "Debug" },
@@ -11,3 +11,4 @@
     { "name": "debug", "configurePreset": "vs2026", "configuration": "Debug", "output": { "outputOnFailure": true } }
   ]
 }
+
