@@ -306,3 +306,42 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
   RGB/RGBW de 7 canais, além das três cenas cobrindo todos os fixtures.
 - Release e Debug compilados em `build/par-validation-20261227`; CTest 5/5 aprovado nas duas
   configurações. O aplicativo Release foi aberto para validação visual com a saída desarmada.
+
+### Saída Art-Net Lumikit e efeitos de áudio — atualização de 27/12/2026 (noite)
+
+- **Art-Net validado fisicamente**: destino `192.168.0.30:6454`, universo 0 → XLR 0 da Lumikit
+  PRO 2 RDM. O botão **"Sonda Art-Net (3s)"** do painel envia um quadro de teste fixo (todos os
+  PARs acesos) sem depender de projeto, cor, intensidade ou armamento — usado para isolar falhas.
+  O painel exibe ao vivo "Composição enviada — N canais ativos".
+- **Validação física**: a sonda pelo app acendeu PARs 1, 2, 3 e 5. PAR 1 e 2 confirmados em branco.
+  O PAR 4 (d049) continua sem resposta — endereço/modo pendente, investigação adiada.
+- **Sincronização de áudio funcionando** via Art-Net: entrada `Linha (2- MG-XU)`, controle armado,
+  intensidade > 0. Mapa de cores: graves → vermelho, médios → azul, agudos → violeta.
+- **Quatro efeitos sonoros por fixture** (campo "Efeito de áudio" em Propriedades, persistido no
+  JSON por fixture): Bandas (padrão), Pulso, Batida e Arco-íris. Percuição usa a ordem dos
+  aparelhos no patch. Todos atuam só por cores DMX.
+- **Correções de robustez**: `defaults()` passou a gerar patch com papéis de canal válidos
+  (antes criava tudo "Não identificado" e o quadro saía zerado); ganho de áudio 4× no mapeamento
+  áudio → cor para níveis baixos produzirem luz visível.
+- **Coerência de UI**: rodapé vivo mostra ÁUDIO/ART-NET/USB DMX em tempo real; painel Art-Net
+  com controle único Ativar/Desativar (o checkbox "Autorizar" redundante foi removido após
+  dessincronia observada); botões do topo renomeados para "Dispositivos" e "USB DMX"; `sendArt`
+  calcula o quadro uma única vez e só atualiza o status quando o texto muda.
+- **Novo exemplo**: `examples/show-audio-5pars.s0le.json` (projeto de áudio com os 5 PARs e
+  efeitos atribuídos).
+
+### Problema conhecido: crash ao iniciar captura de áudio após abrir projeto
+
+- **Sintoma**: `sole_app.exe` fecha com violação de acesso `0xc0000005` no offset `0x25719`
+  (Release e Debug). Reproduzido 4× em 27/12/2026 ~20:29–20:41.
+- **Reprodução**: abrir `examples/show-audio-5pars.s0le.json` e clicar em
+  "Iniciar sincronização local" no painel de áudio. Iniciar captura sem carregar projeto
+  não crasha.
+- **Suspeitas a investigar**: `openProject()` chama `selectAudio_()` que dispara
+  `audioSelectionChanged()` → `refreshInputs()` (que faz `audioDevice->clear()` e repopula o
+  vetor `endpoints`) de forma reentrante durante `currentIndexChanged`; o handler de
+  `audioStart` indexa `endpoints[currentIndex()]` sem verificar tamanho. Também houve crash
+  ao abrir o painel "Entrada de áudio…" logo após carregar o projeto.
+- **Próximos passos**: capturar dump com ProcDump ou depurar no VS; mapear `0x25719` no PDB;
+  revisar reentrância de sinais do QComboBox durante `openProject` e os limites do vetor
+  `endpoints`.
