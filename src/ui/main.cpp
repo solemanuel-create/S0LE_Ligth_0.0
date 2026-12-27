@@ -135,9 +135,9 @@ int main(int argc, char** argv) {
     top->addWidget(status);
     auto* menuButton = new QPushButton("Painéis  ▾");
     auto* controlButton = new QPushButton("Controle  ↗");
-    auto* usbButton = new QPushButton("USB  ○");
+    auto* usbButton = new QPushButton("Dispositivos  ○");
     top->addWidget(usbButton);
-    auto* slButton = new QPushButton("SL3000  ○");
+    auto* slButton = new QPushButton("USB DMX  ○");
     slButton->setToolTip("Selecionar e ativar a saída USB Open DMX");
     top->addWidget(slButton);
     auto* artButton = new QPushButton("Art-Net  ○");
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
     controlLayout->addWidget(arm);
     controlLayout->addWidget(stop);
     layout->addWidget(controls);
-    auto* footer = label("ÁUDIO  ○  INATIVO       MIDI  ○  INATIVO       ART-NET  ○  INATIVO", "footer");
+    auto* footer = label("ÁUDIO  ○  INATIVO      ART-NET  ○  INATIVO      USB DMX  ○  INATIVO", "footer");
     layout->addWidget(footer);
     window.setCentralWidget(root);
 
@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
     QObject::connect(slButton, &QPushButton::clicked, &window, [&] { workspace.output(); });
     auto* outputStatusTimer = new QTimer(&window);
     QObject::connect(outputStatusTimer, &QTimer::timeout, &window, [&] {
-        slButton->setText(workspace.usbActive() ? "SL3000  ●" : "SL3000  ○");
+        slButton->setText(workspace.usbActive() ? "USB DMX  ●" : "USB DMX  ○");
         slButton->setToolTip(workspace.usbActive() ? "Saída USB ativa / " + workspace.usbName()
                                                    : "Selecionar e ativar a saída USB Open DMX");
     });
@@ -384,8 +384,8 @@ int main(int argc, char** argv) {
     auto* universe1 = new QCheckBox("Universo 1");
     universe0->setChecked(true);
     artLayout->addWidget(universe0); artLayout->addWidget(universe1);
-    auto* enableArt = new QCheckBox("Autorizar saída Art-Net");
-    artLayout->addWidget(enableArt);
+    auto* enableArt = new QCheckBox("Autorizar saída Art-Net", artPanel);
+    enableArt->hide();
     auto* artToggle = new QPushButton("Ativar saída Art-Net");
     artLayout->addWidget(artToggle);
     auto* artProbe = new QPushButton("Sonda Art-Net (3s)");
@@ -398,42 +398,41 @@ int main(int argc, char** argv) {
     bool sentArt = false;
     auto sendArt = [&](bool blackout) {
         sequence = sequence % 255 + 1;
+        auto frame = blackout ? sole::DmxFrame{} : workspace.outputFrame();
+        const int active = blackout ? 0 : int(std::count_if(frame.begin(), frame.end(),
+            [](unsigned char v) { return v != 0; }));
         bool ok = true;
         for (int universe = 0; universe < 2; ++universe) {
             if (!(universe == 0 ? universe0 : universe1)->isChecked()) continue;
-            auto frame = blackout ? sole::DmxFrame{} : workspace.outputFrame();
             const auto packet = sole::makeArtDmx(static_cast<std::uint16_t>(universe),
                                                 static_cast<std::uint8_t>(sequence), frame);
             auto written = artSocket.writeDatagram(reinterpret_cast<const char*>(packet.data()),
                                   qint64(packet.size()), artAddress, 6454);
             if (written != qint64(packet.size())) ok = false; else sentArt = true;
         }
-        QString statusText;
-        if (blackout) statusText = "Quadro zero enviado.";
-        else {
-            auto sample = workspace.outputFrame();
-            int active = int(std::count_if(sample.begin(), sample.end(),
-                                           [](unsigned char v) { return v != 0; }));
-            statusText = QString("Composição enviada — %1 canais ativos.").arg(active);
-        }
-        artStatus->setText(ok ? statusText : "Falha UDP: " + artSocket.errorString());
+        const QString statusText = blackout ? QStringLiteral("Quadro zero enviado.")
+            : QStringLiteral("Composição enviada — %1 canais ativos.").arg(active);
+        const QString text = ok ? statusText : "Falha UDP: " + artSocket.errorString();
+        if (artStatus->text() != text) artStatus->setText(text);
     };
     auto stopArt = [&] { if (sentArt) { sendArt(true); sentArt = false; } };
     QObject::connect(enableArt, &QCheckBox::toggled, &window, [&](bool enabled) {
-        if (enabled) {
-            if ((!universe0->isChecked() && !universe1->isChecked()) ||
-                QMessageBox::warning(&window, "Autorizar Art-Net",
-                  "A composição será enviada aos universos selecionados. Os demais canais serão zerados. Confirme que estes universos estão reservados ao S0LE.",
-                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-                QSignalBlocker block(enableArt); enableArt->setChecked(false); return;
-            }
-            artStatus->setText("Autorizado. Arme o controle para transmitir.");
-        } else { stopArt(); artStatus->setText("Saída desativada."); }
+        if (!enabled) { stopArt(); artStatus->setText("Saída desativada."); }
+        else artStatus->setText("Saída autorizada. Arme o controle para transmitir.");
         universe0->setEnabled(!enabled); universe1->setEnabled(!enabled);
         artButton->setText(enabled ? "Art-Net  ●" : "Art-Net  ○");
         artToggle->setText(enabled ? "Desativar saída Art-Net" : "Ativar saída Art-Net");
     });
-    QObject::connect(artToggle, &QPushButton::clicked, &window, [&] { enableArt->toggle(); });
+    QObject::connect(artToggle, &QPushButton::clicked, &window, [&] {
+        if (enableArt->isChecked()) { enableArt->setChecked(false); return; }
+        if (!universe0->isChecked() && !universe1->isChecked()) {
+            artStatus->setText("Selecione ao menos um universo Art-Net."); return;
+        }
+        if (QMessageBox::warning(&window, "Autorizar Art-Net",
+              "A composição será enviada aos universos selecionados. Os demais canais serão zerados. Confirme que estes universos estão reservados ao S0LE.",
+              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        enableArt->setChecked(true);
+    });
     sole::DmxFrame probeFrame{};
     for (const auto& p : sole::parPlan) {
         int channels = p.color == "RGB" ? 4 : 5;
@@ -473,6 +472,18 @@ int main(int argc, char** argv) {
         if (enableArt->isChecked() && state.armed()) sendArt(false); else stopArt();
     });
     artTimer->start(40);
+    auto* footerTimer = new QTimer(&window);
+    QObject::connect(footerTimer, &QTimer::timeout, &window, [&] {
+        footer->setText((audio.running() ? QStringLiteral("ÁUDIO  ●  SINCRONIZANDO")
+                                         : QStringLiteral("ÁUDIO  ○  INATIVO")) +
+            QStringLiteral("      ") +
+            (enableArt->isChecked() ? QStringLiteral("ART-NET  ●  ATIVO")
+                                    : QStringLiteral("ART-NET  ○  INATIVO")) +
+            QStringLiteral("      ") +
+            (workspace.usbActive() ? QStringLiteral("USB DMX  ●  ATIVO")
+                                   : QStringLiteral("USB DMX  ○  INATIVO")));
+    });
+    footerTimer->start(250);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, stopArt);
     QObject::connect(artButton, &QPushButton::clicked, &window, [&] {
         if (artPanel->isVisible()) artPanel->hide(); else place(artPanel, artButton);
@@ -552,8 +563,8 @@ int main(int argc, char** argv) {
             lastDevices = signature;
             updateDetails();
         }
-        usbButton->setText(candidates.isEmpty() ? "Interfaces  ○"
-            : QString("Interfaces  • %1").arg(candidates.size()));
+        usbButton->setText(candidates.isEmpty() ? "Dispositivos  ○"
+            : QString("Dispositivos  • %1").arg(candidates.size()));
     };
     QObject::connect(devices, &QComboBox::currentIndexChanged, &window, [&](int) { updateDetails(); });
     QObject::connect(showUnknown, &QCheckBox::toggled, &window, [&](bool) { updateUsb(); });

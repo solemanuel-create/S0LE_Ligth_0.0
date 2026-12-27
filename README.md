@@ -228,7 +228,7 @@ Durante a sondagem do perfil provisório, apenas o canal escolhido é acionado. 
 dimmer e obturador abertos para produzir luz. Consulte o manual ou identifique esses canais antes de prosseguir.
 Canais desconhecidos podem acionar efeitos ou estrobo. Interrompa se ocorrer uma reação indesejada.
 
-Após validar o mapa, selecione o dispositivo correto no botão SL3000, ative a saída e arme com intensidade baixa.
+Após validar o mapa, selecione o dispositivo correto no botão USB DMX (ou Dispositivos, para perfis), ative a saída e arme com intensidade baixa.
 LOW controla vermelho, MID azul e HI violeta. Use Parada segura para desarmar e zerar a saída.
 Salve uma cópia do projeto com o mapa validado para cada espetáculo.
 
