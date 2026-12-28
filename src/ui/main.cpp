@@ -17,6 +17,7 @@
 #include <QCheckBox>
 #include <QMessageBox>
 #include <QComboBox>
+#include <QCursor>
 #include <QUrl>
 #include <QSettings>
 #include <QTimer>
@@ -283,16 +284,20 @@ int main(int argc, char** argv) {
     const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders", "Sonda"};
     auto place = [&](QWidget* panel, QWidget* anchor) {
         panel->adjustSize();
+        auto* screen = QGuiApplication::screenAt(QCursor::pos());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        const QRect area = screen->availableGeometry();
+        // Limita o painel à área útil para nunca ficar fora da tela.
+        if (panel->width() > area.width() - 8)
+            panel->setFixedWidth(area.width() - 8);
+        if (panel->height() > area.height() - 8)
+            panel->setFixedHeight(area.height() - 8);
+        // Prefere abaixo do botão; se não couber, tenta acima; por fim ajusta.
         QPoint point = anchor->mapToGlobal(QPoint(anchor->width() - panel->width(), anchor->height() + 8));
-        if (auto* screen = QGuiApplication::screenAt(point)) {
-            const QRect area = screen->availableGeometry();
-            if (point.x() + panel->width() > area.right())
-                point.setX(area.right() - panel->width() + 1);
-            if (point.y() + panel->height() > area.bottom())
-                point.setY(area.bottom() - panel->height() + 1);
-            point.setX(qMax(area.left(), point.x()));
-            point.setY(qMax(area.top(), point.y()));
-        }
+        if (point.y() + panel->height() > area.bottom() && point.y() - panel->height() - 16 > area.top())
+            point.setY(anchor->mapToGlobal(QPoint(0, -panel->height() - 8)).y());
+        point.setX(qBound(area.left() + 4, point.x(), area.right() - panel->width() + 4));
+        point.setY(qBound(area.top() + 4, point.y(), area.bottom() - panel->height() + 4));
         panel->move(point);
         panel->show();
         panel->raise();
