@@ -3,6 +3,7 @@
 #include <QColorDialog>
 #include <QFormLayout>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -104,7 +105,11 @@ void CompositionView::mouseReleaseEvent(QMouseEvent*) { dragging_=false; }
 
 CompositionInspector::CompositionInspector(ShowWorkspace& workspace, CompositionView* view, QWidget* parent)
     : QDockWidget("Propriedades",parent), workspace_(workspace), view_(view) {
-    setObjectName("compositionInspector"); setMinimumWidth(330);
+    setObjectName("compositionInspector");
+    setMinimumWidth(qRound(330 * qBound(0.9,
+        QGuiApplication::primaryScreen()
+            ? QGuiApplication::primaryScreen()->availableGeometry().height() / 768.0
+            : 1.0, 1.5)));
     auto* body=new QWidget; auto* layout=new QVBoxLayout(body);
     auto* actions=new QHBoxLayout;
     auto* add=new QPushButton("+ Adicionar"); auto* copy=new QPushButton("Duplicar"); auto* remove=new QPushButton("Excluir");
@@ -241,11 +246,15 @@ void FaderStrip::rebuild() {
         colLayout->setSpacing(4);
         auto* name = new QPushButton;
         name->setObjectName("faderName");
-        name->setFixedWidth(104);
+        const qreal uiScale = qBound(0.9,
+            QGuiApplication::primaryScreen()
+                ? QGuiApplication::primaryScreen()->availableGeometry().height() / 768.0
+                : 1.0, 1.5);
+        name->setFixedWidth(qRound(120 * uiScale));
         name->setToolTip(f.name);
         QFontMetrics fm(name->font());
         name->setText(QString("%1\n%2").arg(f.address, 3, 10, QLatin1Char('0'))
-                      .arg(fm.elidedText(f.name, Qt::ElideRight, 96)));
+                      .arg(fm.elidedText(f.name, Qt::ElideRight, qRound(110 * uiScale))));
         colLayout->addWidget(name, 0, Qt::AlignHCenter);
         auto* slider = new QSlider(Qt::Vertical);
         slider->setRange(0, 100);

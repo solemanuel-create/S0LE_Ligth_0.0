@@ -442,3 +442,7 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
   cresce em telas maiores e mantém legibilidade em telas menores, respeitando
   o DPI do Windows. Tamanhos base levemente aumentados (texto 14 px, destaques
   28 px, marca 32 px).
+- **Correção de legibilidade**: barra superior de botões migrada para
+  `FlowLayout` (quebra linha em janelas estreitas em vez de cortar texto),
+  larguras fixas de combos/rótulos escaladas pela mesma fatra e
+  `AdjustToContents` nos combos para não elidir itens.

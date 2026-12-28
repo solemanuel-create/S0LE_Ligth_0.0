@@ -78,6 +78,73 @@ protected:
 
 using StageView = CompositionView;
 
+// Layout fluido: os itens quebram para a linha seguinte quando a largura
+// disponível diminui, em vez de espremer e cortar o texto dos botões.
+class FlowLayout : public QLayout {
+public:
+    explicit FlowLayout(QWidget* parent = nullptr, int margin = -1,
+                       int hSpacing = -1, int vSpacing = -1)
+        : QLayout(parent), hSpace_(hSpacing), vSpace_(vSpacing) {
+        setContentsMargins(margin, margin, margin, margin);
+    }
+    ~FlowLayout() override {
+        QLayoutItem* item;
+        while ((item = takeAt(0))) delete item;
+    }
+    int horizontalSpacing() const {
+        return hSpace_ >= 0 ? hSpace_ : smartSpacing(QStyle::PM_LayoutHorizontalSpacing);
+    }
+    int verticalSpacing() const {
+        return vSpace_ >= 0 ? vSpace_ : smartSpacing(QStyle::PM_LayoutVerticalSpacing);
+    }
+    void addItem(QLayoutItem* item) override { itemList_.append(item); }
+    int count() const override { return int(itemList_.size()); }
+    QLayoutItem* itemAt(int i) const override { return itemList_.at(i); }
+    QLayoutItem* takeAt(int i) override { return itemList_.takeAt(i); }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override {
+        return doLayout(QRect(0, 0, width, 0), testOnly);
+    }
+    void setGeometry(const QRect& rect) override {
+        QLayout::setGeometry(rect);
+        doLayout(rect, normal);
+    }
+    QSize sizeHint() const override { return minimumSize(); }
+    QSize minimumSize() const override {
+        QSize size(0, 0);
+        for (const auto* item : itemList_)
+            size = size.expandedTo(item->minimumSize());
+        const QMargins margins = contentsMargins();
+        size += QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
+        return size;
+    }
+private:
+    enum TestOnly { normal = 0, testOnly = 1 };
+    int doLayout(const QRect& rect, TestOnly test) const {
+        const bool check = test == testOnly;
+        int x = rect.x(), y = rect.y(), lineHeight = 0;
+        for (auto* item : itemList_) {
+            const int nextX = x + item->minimumSize().width() + horizontalSpacing();
+            if (nextX - horizontalSpacing() > rect.right() && lineHeight > 0) {
+                x = rect.x(); y += lineHeight + verticalSpacing();
+                lineHeight = 0;
+            }
+            if (!check)
+                item->setGeometry(QRect(QPoint(x, y), item->minimumSize()));
+            x += item->minimumSize().width() + horizontalSpacing();
+            lineHeight = qMax(lineHeight, item->minimumSize().height());
+        }
+        return y + lineHeight - rect.y();
+    }
+    int smartSpacing(QStyle::PixelMetric pm) const {
+        auto* style = parentWidget() ? parentWidget()->style() : QApplication::style();
+        return style ? int(style->pixelMetric(pm, nullptr, parentWidget())) : 0;
+    }
+    QList<QLayoutItem*> itemList_;
+    int hSpace_, vSpace_;
+};
+
 class WorkspaceWindow : public QMainWindow {
 public:
     std::function<bool()> closeGuard;
@@ -87,6 +154,13 @@ protected:
         else QMainWindow::closeEvent(e);
     }
 };
+
+static qreal uiScaleFactor() {
+    return qBound(0.9, QGuiApplication::primaryScreen()
+        ? QGuiApplication::primaryScreen()->availableGeometry().height() / 768.0
+        : 1.0, 1.5);
+}
+static int uiSize(int v) { return qRound(v * uiScaleFactor()); }
 
 static QLabel* label(const QString& text, const char* style) {
     auto* result = new QLabel(text);
@@ -106,7 +180,7 @@ static QVBoxLayout* floatingLayout(GlassPanel* panel, const QString& name) {
     row->addWidget(title, 1);
     auto* close = new QPushButton("×");
     close->setObjectName("closeButton");
-    close->setFixedSize(30, 30);
+    close->setFixedSize(uiSize(30), uiSize(30));
     row->addWidget(close);
     QObject::connect(close, &QPushButton::clicked, panel, &QWidget::hide);
     layout->addWidget(header);
@@ -118,10 +192,7 @@ int main(int argc, char** argv) {
     // Escala tipográfica adaptativa: referência 768 px de altura (tela de
     // referência do projeto), limitada entre 0.9x e 1.5x para manter
     // legibilidade em telas menores e não explodir em telas grandes.
-    const qreal screenScale = qBound(0.9,
-        QGuiApplication::primaryScreen()
-            ? QGuiApplication::primaryScreen()->availableGeometry().height() / 768.0
-            : 1.0, 1.5);
+    const qreal screenScale = uiScaleFactor();
     QFont baseFont(QStringLiteral("Courier New"));
     baseFont.setPointSizeF(10.0 * screenScale);
     app.setFont(baseFont);
@@ -136,31 +207,38 @@ int main(int argc, char** argv) {
     auto* layout = new QVBoxLayout(root);
     layout->setContentsMargins(24, 18, 24, 18);
     layout->setSpacing(16);
+    auto* topArea = new QVBoxLayout;
+    topArea->setSpacing(10);
     auto* top = new QHBoxLayout;
+    top->setContentsMargins(0, 0, 0, 0);
     auto* brand = label("S0LE", "brand");
     top->addWidget(brand);
     top->addWidget(label("LIGHTING  /  CONTROL", "eyebrow"));
     top->addStretch();
     auto* status = label("●  DESARMADO", "status");
     top->addWidget(status);
+    auto* buttonFlow = new FlowLayout;
+    buttonFlow->setContentsMargins(0, 0, 0, 0);
     auto* menuButton = new QPushButton("Painéis  ▾");
     auto* controlButton = new QPushButton("Controle  ↗");
     auto* usbButton = new QPushButton("Dispositivos  ○");
-    top->addWidget(usbButton);
+    buttonFlow->addWidget(usbButton);
     auto* slButton = new QPushButton("USB DMX  ○");
     slButton->setToolTip("Selecionar e ativar a saída USB Open DMX");
-    top->addWidget(slButton);
+    buttonFlow->addWidget(slButton);
     auto* artButton = new QPushButton("Art-Net  ○");
-    top->addWidget(artButton);
+    buttonFlow->addWidget(artButton);
     auto* faderButton = new QPushButton("Faders  ○");
     faderButton->setToolTip("Faders de nível por aparelho (estilo QLC+)");
-    top->addWidget(faderButton);
+    buttonFlow->addWidget(faderButton);
     auto* probeButton = new QPushButton("Sonda  ○");
     probeButton->setToolTip("Sonda DMX manual para identificar endereços e canais");
-    top->addWidget(probeButton);
-    top->addWidget(menuButton);
-    top->addWidget(controlButton);
-    layout->addLayout(top);
+    buttonFlow->addWidget(probeButton);
+    buttonFlow->addWidget(menuButton);
+    buttonFlow->addWidget(controlButton);
+    topArea->addLayout(top);
+    topArea->addLayout(buttonFlow);
+    layout->addLayout(topArea);
     auto* intro = new QHBoxLayout;
     auto* heading = new QVBoxLayout;
     heading->setSpacing(2);
@@ -223,7 +301,8 @@ int main(int argc, char** argv) {
     auto* audioLayout = floatingLayout(audioPanel, "Áudio  /  Yamaha MG10XUF");
     audioLayout->addWidget(label("ENTRADA USB  /  WASAPI", "panelTitle"));
     auto* audioDevice = new QComboBox;
-    audioDevice->setMinimumWidth(300);
+    audioDevice->setMinimumWidth(uiSize(300));
+    audioDevice->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     audioLayout->addWidget(audioDevice);
     auto* audioRefresh = new QPushButton("Atualizar entradas");
     audioLayout->addWidget(audioRefresh);
@@ -243,7 +322,7 @@ int main(int argc, char** argv) {
     auto* highMeter = makeMeter("HI  /  2000–12000 Hz  /  Violeta", "#ad71ff");
     auto* audioStatus = label("Selecione a entrada e inicie a prévia.", "muted");
     audioStatus->setWordWrap(true);
-    audioStatus->setFixedWidth(300);
+    audioStatus->setFixedWidth(uiSize(300));
     audioLayout->addWidget(audioStatus);
     std::vector<AudioEndpoint> endpoints;
     QSettings audioSettings("S0LE", "Lighting");
@@ -504,7 +583,8 @@ int main(int argc, char** argv) {
     probeLayout->addWidget(label("Ignora o espetáculo e mantém o último quadro até você mudar. "
                                  "Exige Art-Net autorizado ou USB DMX ativa.", "muted"));
     auto* probeTarget = new QComboBox;
-    probeTarget->setMinimumWidth(280);
+    probeTarget->setMinimumWidth(uiSize(280));
+    probeTarget->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     probeLayout->addWidget(probeTarget);
     auto* probeManualBox = new QWidget(probePanel);
     auto* probeManualRow = new QHBoxLayout(probeManualBox);
@@ -517,7 +597,7 @@ int main(int argc, char** argv) {
     auto* probeValueRow = new QHBoxLayout;
     auto* probeValue = new QSlider(Qt::Horizontal); probeValue->setRange(0, 255); probeValue->setValue(128);
     auto* probeValueSpin = new QSpinBox; probeValueSpin->setRange(0, 255); probeValueSpin->setValue(128);
-    probeValueSpin->setFixedWidth(70);
+    probeValueSpin->setFixedWidth(uiSize(70));
     probeValueRow->addWidget(probeValue, 1); probeValueRow->addWidget(probeValueSpin);
     probeLayout->addLayout(probeValueRow);
     probeLayout->addWidget(label("CANAIS  /  clique para isolar", "panelTitle"));
@@ -541,7 +621,7 @@ int main(int argc, char** argv) {
     probeSeqRow->addWidget(probeSeqMode, 1); probeSeqRow->addWidget(probeSeqSecs); probeSeqRow->addWidget(probeSeqBtn);
     probeLayout->addLayout(probeSeqRow);
     auto* probeStatus = label("Sonda inativa.", "muted");
-    probeStatus->setWordWrap(true); probeStatus->setFixedWidth(320);
+    probeStatus->setWordWrap(true); probeStatus->setFixedWidth(uiSize(320));
     probeLayout->addWidget(probeStatus);
     auto probeTargetInfo = [&]() -> std::pair<int,int> {
         int idx = probeTarget->currentIndex();
@@ -714,18 +794,20 @@ int main(int argc, char** argv) {
     auto* usbLayout = floatingLayout(usbPanel, "Interfaces de iluminação");
     usbLayout->addWidget(label("Dispositivos locais e perfis", "muted"));
     auto* devices = new QComboBox;
-    devices->setMinimumWidth(290);
+    devices->setMinimumWidth(uiSize(290));
+    devices->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     usbLayout->addWidget(devices);
     auto* showUnknown = new QCheckBox("Mostrar outros dispositivos USB/HID");
     usbLayout->addWidget(showUnknown);
     auto* usbInfo = label("Aguardando dispositivo.", "muted");
     usbInfo->setWordWrap(true);
-    usbInfo->setFixedWidth(290);
+    usbInfo->setFixedWidth(uiSize(290));
     usbInfo->setMinimumHeight(58);
     usbLayout->addWidget(usbInfo);
     usbLayout->addWidget(label("Perfil local  /  informe o modelo", "muted"));
     auto* profile = new QComboBox;
     profile->setEditable(true);
+    profile->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     profile->addItems({"", "SL3000", "USB DMX genérica", "ENTTEC Open DMX",
                        "ENTTEC DMX USB Pro", "DMXKing", "Lumikit"});
     usbLayout->addWidget(profile);
