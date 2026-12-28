@@ -416,3 +416,21 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
   - Cena `PAR4 / Vermelho` salva no projeto de exemplo com os valores confirmados.
   - **Pendente**: identificação individual dos canais 1–6 (qual é dimmer/R/G/B/W) —
     o vermelho funciona como bloco, mas cores individuais ainda não confirmadas.
+  - Observação: após power cycle do aparelho, a mesma configuração passou a exibir
+    verde+vermelho e depois azul — indício de modo de programa interno interferindo
+    na leitura DMX. A confirmação final dos canais exige nova rodada de sonda.
+
+### Sonda DMX manual no app — 28/12/2026 (noite)
+
+- **Novo painel flutuante "Sonda"** (botão Sonda no topo ou Painéis → Sonda), mesmo
+  padrão visual dos Faders: seletor de aparelho do projeto (endereço e canais
+  automáticos) ou modo Manual (endereço 1–512 + até 24 canais), valor de teste
+  0–255, botões por canal (C1–C16), "Todos os canais", "Apagar tudo" e
+  **sequência automática** (canal sozinho / todos menos o canal / todos acesos)
+  com tempo por etapa configurável (2–15 s).
+- A sonda é um estado do `ShowWorkspace` (`setProbeFrame`/`clearProbe`) que ambos
+  os caminhos de saída respeitam — **USB DMX e Art-Net** — e funciona **sem armar**
+  o controle (modo de manutenção). O último quadro é mantido até a próxima ação;
+  fechar o painel ou "Parada segura" limpa a sonda com segurança.
+- Substitui o antigo pulso de 3 s escondido no editor de perfis (mantido para USB).
+  Guia de ajuda e teste `par_profile` atualizados (canal 7 do PAR 4 = Estrobo).

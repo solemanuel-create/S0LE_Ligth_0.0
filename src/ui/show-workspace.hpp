@@ -57,7 +57,10 @@ public:
     void setRawValues(const QString& id, const std::vector<int>& values);
     std::vector<int> rawValues(const QString& id) const;
     QColor visualColor(const QString& id) const { return colors_.value(id, QColor(0,0,0)); }
-    sole::DmxFrame outputFrame() const { return state_.armed() ? frame() : sole::DmxFrame{}; }
+    sole::DmxFrame outputFrame() const { return (state_.armed() || probeActive_) ? frame() : sole::DmxFrame{}; }
+    void setProbeFrame(const sole::DmxFrame& frame) { probeFrame_ = frame; probeActive_ = true; }
+    void clearProbe() { probeActive_ = false; probeFrame_ = sole::DmxFrame{}; }
+    bool probeActive() const { return probeActive_; }
     bool canClose() { return discardAllowed(); }
     void followAudio() { audioFollow_ = true; rawOverrides_.clear(); }
     void audioSelectionChanged() { changed(); }
@@ -89,6 +92,8 @@ private:
     QString outputSerial_;
     int probeFixture_ = -1, probeChannel_ = 0, probeValue_ = 0;
     qint64 probeUntil_ = 0;
+    sole::DmxFrame probeFrame_{};
+    bool probeActive_ = false;
     void defaults();
     bool discardAllowed();
     void tick();

@@ -142,7 +142,7 @@ bool checkParRgb(const Fixture* f, const QString& label) {
 
 bool checkParRgbw7(const Fixture* f, const QString& label) {
     return checkChannelProfile(f, QStringList{"Dimmer", "Vermelho", "Verde", "Azul",
-        "Branco", "Não identificado", "Não identificado"}, label);
+        "Branco", "Não identificado", "Estrobo"}, label);
 }
 
 } // namespace

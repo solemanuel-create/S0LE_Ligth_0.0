@@ -20,6 +20,7 @@
 #include <QUrl>
 #include <QSettings>
 #include <QTimer>
+#include <QDateTime>
 #include <QApplication>
 #include <QMainWindow>
 #include <QWidget>
@@ -145,6 +146,9 @@ int main(int argc, char** argv) {
     auto* faderButton = new QPushButton("Faders  ○");
     faderButton->setToolTip("Faders de nível por aparelho (estilo QLC+)");
     top->addWidget(faderButton);
+    auto* probeButton = new QPushButton("Sonda  ○");
+    probeButton->setToolTip("Sonda DMX manual para identificar endereços e canais");
+    top->addWidget(probeButton);
     top->addWidget(menuButton);
     top->addWidget(controlButton);
     layout->addLayout(top);
@@ -189,7 +193,7 @@ int main(int argc, char** argv) {
     auto* grid = new QGridLayout;
     grid->setSpacing(8);
     menuLayout->addLayout(grid);
-    const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders"};
+    const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders", "Sonda"};
     auto place = [&](QWidget* panel, QWidget* anchor) {
         panel->adjustSize();
         QPoint point = anchor->mapToGlobal(QPoint(anchor->width() - panel->width(), anchor->height() + 8));
@@ -483,9 +487,200 @@ int main(int argc, char** argv) {
     });
     auto* artTimer = new QTimer(&window);
     QObject::connect(artTimer, &QTimer::timeout, &window, [&] {
-        if (enableArt->isChecked() && state.armed()) sendArt(false); else stopArt();
+        if (enableArt->isChecked() && (state.armed() || workspace.probeActive())) sendArt(false); else stopArt();
     });
     artTimer->start(40);
+    auto* probePanel = new GlassPanel(&window, flags);
+    auto* probeLayout = floatingLayout(probePanel, "Sonda DMX  /  identificação física");
+    probeLayout->addWidget(label("Ignora o espetáculo e mantém o último quadro até você mudar. "
+                                 "Exige Art-Net autorizado ou USB DMX ativa.", "muted"));
+    auto* probeTarget = new QComboBox;
+    probeTarget->setMinimumWidth(280);
+    probeLayout->addWidget(probeTarget);
+    auto* probeManualBox = new QWidget(probePanel);
+    auto* probeManualRow = new QHBoxLayout(probeManualBox);
+    probeManualRow->setContentsMargins(0, 0, 0, 0);
+    auto* probeAddr = new QSpinBox; probeAddr->setRange(1, 512); probeAddr->setPrefix("Endereço ");
+    auto* probeCount = new QSpinBox; probeCount->setRange(1, 24); probeCount->setValue(7); probeCount->setPrefix("Canais ");
+    probeManualRow->addWidget(probeAddr); probeManualRow->addWidget(probeCount); probeManualRow->addStretch();
+    probeManualBox->hide();
+    probeLayout->addWidget(probeManualBox);
+    auto* probeValueRow = new QHBoxLayout;
+    auto* probeValue = new QSlider(Qt::Horizontal); probeValue->setRange(0, 255); probeValue->setValue(128);
+    auto* probeValueSpin = new QSpinBox; probeValueSpin->setRange(0, 255); probeValueSpin->setValue(128);
+    probeValueSpin->setFixedWidth(70);
+    probeValueRow->addWidget(probeValue, 1); probeValueRow->addWidget(probeValueSpin);
+    probeLayout->addLayout(probeValueRow);
+    probeLayout->addWidget(label("CANAIS  /  clique para isolar", "panelTitle"));
+    auto* probeGrid = new QGridLayout;
+    probeGrid->setSpacing(6);
+    probeLayout->addLayout(probeGrid);
+    auto* probeAll = new QPushButton("Todos os canais");
+    auto* probeBlack = new QPushButton("Apagar tudo");
+    probeBlack->setObjectName("stop");
+    auto* probeBtnRow = new QHBoxLayout;
+    probeBtnRow->addWidget(probeAll); probeBtnRow->addWidget(probeBlack); probeBtnRow->addStretch();
+    probeLayout->addLayout(probeBtnRow);
+    probeLayout->addWidget(label("SEQUÊNCIA AUTOMÁTICA", "panelTitle"));
+    auto* probeSeqRow = new QHBoxLayout;
+    auto* probeSeqMode = new QComboBox;
+    probeSeqMode->addItem("Canal sozinho", 0);
+    probeSeqMode->addItem("Todos menos o canal", 1);
+    probeSeqMode->addItem("Todos acesos", 2);
+    auto* probeSeqSecs = new QSpinBox; probeSeqSecs->setRange(2, 15); probeSeqSecs->setValue(5); probeSeqSecs->setSuffix(" s");
+    auto* probeSeqBtn = new QPushButton("Iniciar sequência");
+    probeSeqRow->addWidget(probeSeqMode, 1); probeSeqRow->addWidget(probeSeqSecs); probeSeqRow->addWidget(probeSeqBtn);
+    probeLayout->addLayout(probeSeqRow);
+    auto* probeStatus = label("Sonda inativa.", "muted");
+    probeStatus->setWordWrap(true); probeStatus->setFixedWidth(320);
+    probeLayout->addWidget(probeStatus);
+    auto probeTargetInfo = [&]() -> std::pair<int,int> {
+        int idx = probeTarget->currentIndex();
+        if (idx >= 0 && idx < int(workspace.visualFixtures().size())) {
+            const auto& f = workspace.visualFixtures()[std::size_t(idx)];
+            return {f.address, int(f.channels.size())};
+        }
+        return {probeAddr->value(), probeCount->value()};
+    };
+    auto probeApply = [&](int mode, int channel) {
+        auto [addr, count] = probeTargetInfo();
+        sole::DmxFrame frame{};
+        const int v = probeValueSpin->value();
+        for (int c = 0; c < count; ++c) {
+            const int idx = addr - 1 + c;
+            if (idx < 0 || idx >= 512) continue;
+            if (mode == 0) frame[std::size_t(idx)] = (c == channel) ? std::uint8_t(v) : 0;
+            else if (mode == 1) frame[std::size_t(idx)] = (c == channel) ? 0 : std::uint8_t(v);
+            else frame[std::size_t(idx)] = std::uint8_t(v);
+        }
+        workspace.setProbeFrame(frame);
+        QString desc;
+        if (mode == 0) desc = QString("Canal %1 sozinho (d%2)").arg(channel + 1).arg(addr + channel, 3, 10, QLatin1Char('0'));
+        else if (mode == 1) desc = QString("Todos menos canal %1").arg(channel + 1);
+        else desc = "Todos os canais";
+        probeStatus->setText(QString("Sonda ativa — %1 @%2% · valor %3. Observe o aparelho; mude ou apague quando terminar.")
+            .arg(desc).arg(addr, 3, 10, QLatin1Char('0')).arg(v));
+        return frame;
+    };
+    QVector<QPair<QString, sole::DmxFrame>> seqSteps;
+    int seqIndex = -1;
+    qint64 seqLastMs = 0;
+    auto* seqTimer = new QTimer(&window);
+    seqTimer->setInterval(100);
+    auto seqRefreshButtons = [&] {
+        probeSeqBtn->setText(seqTimer->isActive() ? "Parar sequência" : "Iniciar sequência");
+    };
+    auto seqStop = [&] {
+        seqTimer->stop(); seqIndex = -1; seqRefreshButtons();
+    };
+    auto seqBuild = [&] {
+        seqSteps.clear();
+        auto [addr, count] = probeTargetInfo();
+        const int v = probeValueSpin->value();
+        const int mode = probeSeqMode->currentData().toInt();
+        auto makeFrame = [&](int only) {
+            sole::DmxFrame frame{};
+            for (int c = 0; c < count; ++c) {
+                const int idx = addr - 1 + c;
+                if (idx < 0 || idx >= 512) continue;
+                if (mode == 2 || (mode == 0 && c == only) || (mode == 1 && c != only))
+                    frame[std::size_t(idx)] = std::uint8_t(v);
+            }
+            return frame;
+        };
+        if (mode == 2) {
+            seqSteps.append({QString("Todos acesos @d%1").arg(addr, 3, 10, QLatin1Char('0')), makeFrame(-1)});
+        } else {
+            for (int c = 0; c < count; ++c) {
+                const QString label = mode == 0
+                    ? QString("Canal %1 sozinho (d%2)").arg(c + 1).arg(addr + c, 3, 10, QLatin1Char('0'))
+                    : QString("Todos menos canal %1").arg(c + 1);
+                seqSteps.append({label, makeFrame(c)});
+            }
+        }
+        seqSteps.append({QString("Fim — quadro zerado"), sole::DmxFrame{}});
+    };
+    QObject::connect(seqTimer, &QTimer::timeout, &window, [&] {
+        if (seqSteps.isEmpty() || seqIndex < 0) { seqStop(); return; }
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now - seqLastMs < qint64(probeSeqSecs->value()) * 1000) return;
+        seqLastMs = now;
+        workspace.setProbeFrame(seqSteps[std::size_t(seqIndex)].second);
+        probeStatus->setText(QString("Sequência %1/%2 — %3. Observe o aparelho.")
+            .arg(seqIndex + 1).arg(seqSteps.size()).arg(seqSteps[std::size_t(seqIndex)].first));
+        ++seqIndex;
+        if (seqIndex >= seqSteps.size()) {
+            seqStop();
+            probeStatus->setText("Sequência concluída — quadro zerado transmitido. Apague ou inicie outra.");
+        }
+    });
+    auto seqStart = [&] {
+        if (seqTimer->isActive()) { seqStop(); return; }
+        if (!enableArt->isChecked() && !workspace.usbActive()) {
+            probeStatus->setText("Ative a saída Art-Net ou USB DMX antes de sondar."); return;
+        }
+        seqBuild();
+        if (seqSteps.isEmpty()) return;
+        seqIndex = 0; seqLastMs = QDateTime::currentMSecsSinceEpoch();
+        seqTimer->start(); seqRefreshButtons();
+        probeStatus->setText(QString("Sequência iniciada — %1 etapas de %2s.")
+            .arg(seqSteps.size()).arg(probeSeqSecs->value()));
+    };
+    QObject::connect(probeSeqBtn, &QPushButton::clicked, &window, seqStart);
+    auto rebuildProbeGrid = [&] {
+        while (QLayoutItem* item = probeGrid->takeAt(0)) { delete item->widget(); delete item; }
+        auto [addr, count] = probeTargetInfo();
+        for (int c = 0; c < count && c < 16; ++c) {
+            auto* b = new QPushButton(QString("C%1").arg(c + 1));
+            b->setToolTip(QString("Isolar canal %1 — endereço d%2").arg(c + 1).arg(addr + c, 3, 10, QLatin1Char('0')));
+            const int ch = c;
+            QObject::connect(b, &QPushButton::clicked, &window, [&, ch] { probeApply(0, ch); });
+            probeGrid->addWidget(b, c / 4, c % 4);
+        }
+        if (count > 16) probeStatus->setText(QString("Aparelho com %1 canais — use os botões C1–C16 ou a sequência.").arg(count));
+    };
+    auto refreshProbeTargets = [&] {
+        const QString previous = probeTarget->currentText();
+        probeTarget->clear();
+        const auto& fixtures = workspace.visualFixtures();
+        for (int i = 0; i < int(fixtures.size()); ++i) {
+            const auto& f = fixtures[std::size_t(i)];
+            probeTarget->addItem(QString("%1  ·  d%2  ·  %3 canais").arg(f.name).arg(f.address, 3, 10, QLatin1Char('0')).arg(f.channels.size()), i);
+        }
+        probeTarget->addItem("— Manual —", -1);
+        int idx = probeTarget->findText(previous);
+        probeTarget->setCurrentIndex(idx >= 0 ? idx : 0);
+        const bool manual = probeTarget->currentData().toInt() < 0;
+        probeManualBox->setVisible(manual);
+        rebuildProbeGrid();
+    };
+    QObject::connect(probeTarget, &QComboBox::currentIndexChanged, &window, [&](int) {
+        const bool manual = probeTarget->currentData().toInt() < 0;
+        probeManualBox->setVisible(manual);
+        if (!manual) {
+            const auto& f = workspace.visualFixtures()[std::size_t(probeTarget->currentData().toInt())];
+            probeAddr->setValue(f.address); probeCount->setValue(int(f.channels.size()));
+        }
+        rebuildProbeGrid();
+    });
+    QObject::connect(probeValue, &QSlider::valueChanged, &window, [&](int v) {
+        QSignalBlocker block(probeValueSpin); probeValueSpin->setValue(v);
+    });
+    QObject::connect(probeValueSpin, &QSpinBox::valueChanged, &window, [&](int v) {
+        QSignalBlocker block(probeValue); probeValue->setValue(v);
+    });
+    QObject::connect(probeAll, &QPushButton::clicked, &window, [&] { seqStop(); probeApply(2, -1); });
+    QObject::connect(probeBlack, &QPushButton::clicked, &window, [&] {
+        seqStop(); workspace.setProbeFrame(sole::DmxFrame{});
+        probeStatus->setText("Sonda ativa — todos os canais zerados. Aparelhos devem apagar.");
+    });
+    QObject::connect(probePanel, &QWidget::destroyed, &window, seqStop);
+    if (auto* closeBtn = probePanel->findChild<QPushButton*>("closeButton"))
+        QObject::connect(closeBtn, &QPushButton::clicked, &window, [&] { seqStop(); workspace.clearProbe(); });
+    QObject::connect(probeButton, &QPushButton::clicked, &window, [&] {
+        if (probePanel->isVisible()) probePanel->hide();
+        else { refreshProbeTargets(); place(probePanel, probeButton); }
+    });
     auto* footerTimer = new QTimer(&window);
     QObject::connect(footerTimer, &QTimer::timeout, &window, [&] {
         footer->setText((audio.running() ? QStringLiteral("ÁUDIO  ●  SINCRONIZANDO")
@@ -497,6 +692,7 @@ int main(int argc, char** argv) {
             (workspace.usbActive() ? QStringLiteral("USB DMX  ●  ATIVO")
                                    : QStringLiteral("USB DMX  ○  INATIVO")));
         faderButton->setText(faderPanel->isVisible() ? "Faders  ●" : "Faders  ○");
+        probeButton->setText(probePanel->isVisible() ? "Sonda  ●" : "Sonda  ○");
     });
     footerTimer->start(250);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, stopArt);
@@ -620,7 +816,8 @@ int main(int argc, char** argv) {
             if (i == 0) place(audioPanel, menuButton);
             else if (i == 1) { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); }
             else if (i == 2) workspace.scenes();
-            else { place(faderPanel, faderButton); faderStrip->refresh(); }
+            else if (i == 3) { place(faderPanel, faderButton); faderStrip->refresh(); }
+            else { refreshProbeTargets(); place(probePanel, probeButton); }
         });
     }
     auto* floating = new GlassPanel(&window, flags);

@@ -328,6 +328,7 @@ bool ShowWorkspace::mapped(const ShowFixture& f) const {
     return has(red) && has(green) && has(blue);
 }
 sole::DmxFrame ShowWorkspace::frame() const {
+    if (probeActive_) return probeFrame_;
     sole::DmxFrame out{};
     if (!validPatch()) return out;
     for (int i = 0; i < int(fixtures_.size()); ++i) {
@@ -377,6 +378,7 @@ void ShowWorkspace::setFaderLevel(const QString& id, int level) {
 }
 void ShowWorkspace::blackout() {
     probeFixture_ = -1; probeUntil_ = 0; colors_.clear(); rawOverrides_.clear();
+    clearProbe();
     dmx_.frame({}); preview_({});
 }
 void ShowWorkspace::tickFault(struct _EXCEPTION_POINTERS* ep) {
@@ -467,7 +469,7 @@ void ShowWorkspace::tickImpl() {
     std::vector<QColor> preview;
     for (const auto& f : fixtures_) preview.push_back(colors_.value(f.id, QColor(0,0,0)));
     if (probeFixture_ < 0) preview_(preview);
-    if (state_.armed() || probeFixture_ >= 0) dmx_.frame(frame());
+    if (state_.armed() || probeFixture_ >= 0 || probeActive_) dmx_.frame(frame());
     else dmx_.frame({});
 }
 
@@ -780,9 +782,16 @@ void ShowWorkspace::guide() {
     <li><b>Cadastre o aparelho</b>: Espetáculo → Fixtures e patch → Adicionar (ou use a planta:
         Propriedades → + Adicionar). Informe <b>nome/modelo</b>, <b>endereço inicial DMX</b> e
         <b>quantidade de canais</b> do modo do aparelho (confira no manual ou no display dele).</li>
-    <li><b>Identifique os canais</b>: no editor de perfis (Editar perfis e funções / sonda),
-        descubra o que cada canal faz — Dimmer, Vermelho, Verde, Azul, Branco, Estrobo etc.
-        Use a <b>sonda manual</b> com valores baixos e observe o aparelho.</li>
+    <li><b>Identifique os canais</b>: abra o painel <b>Sonda</b> (botão "Sonda" no topo ou
+        Painéis → Sonda). Escolha o aparelho do projeto — endereço e canais vêm
+        automaticamente — ou "— Manual —" para digitar endereço/canais de um aparelho
+        ainda não cadastrado. Ajuste o valor, clique num canal (C1, C2...) para isolá-lo,
+        "Todos os canais" para o conjunto, ou inicie a <b>sequência automática</b>
+        (canal sozinho / todos menos o canal / todos acesos) com tempo por etapa.
+        A sonda ignora o espetáculo e <b>mantém o último quadro até você mudar</b> —
+        exige Art-Net autorizado ou USB DMX ativa. Ao terminar, feche o painel ou
+        use "Apagar tudo". Anote a função de cada canal e registre no perfil do aparelho
+        (Fixtures → Editar perfis e funções).</li>
     <li><b>Posicione na planta</b>: arraste o aparelho na Composição para representar a
         posição real do show.</li>
     <li><b>Escolha o efeito de áudio</b> (se quiser reação à música): Propriedades →
@@ -805,7 +814,9 @@ void ShowWorkspace::guide() {
         quando armado.</li>
     <li><b>Art-Net ○/●</b> — ativa/desativa a saída por rede (Lumikit e compatíveis Art-Net).</li>
     <li><b>Faders ○/●</b> — abre a faixa de faders de nível por aparelho.</li>
-    <li><b>Painéis ▾</b> — menu com os painéis flutuantes: Áudio, Fixtures, Cenas, Faders.</li>
+    <li><b>Sonda ○/●</b> — abre a sonda DMX manual para identificar endereços e canais
+        dos aparelhos no físico (funciona com Art-Net e USB; ver seção 2, passo 2).</li>
+    <li><b>Painéis ▾</b> — menu com os painéis flutuantes: Áudio, Fixtures, Cenas, Faders, Sonda.</li>
     <li><b>Controle ↗</b> — abre o painel flutuante de intensidade/armar (igual ao da base).</li>
     <li><b>Status</b> — mostra DESARMADO/ARMADO. Armado = o app pode transmitir.</li>
     </ul>
