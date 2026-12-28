@@ -1,138 +1,255 @@
 {
-  "version": 1,
-  "fixtures": [
+ "version": 1,
+ "fixtures": [
+  {
+   "id": "par-1",
+   "name": "PAR 1 / Batida",
+   "address": 1,
+   "effect": 0,
+   "channels": [
     {
-      "id": "par-1",
-      "name": "PAR 1 / Batida",
-      "address": 1,
-      "effect": 2,
-      "channels": [
-        { "role": "Dimmer", "idle": 0 },
-        { "role": "Vermelho", "idle": 0 },
-        { "role": "Verde", "idle": 0 },
-        { "role": "Azul", "idle": 0 },
-        { "role": "Branco", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Estrobo", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 }
-      ],
-      "x": 160,
-      "y": 240,
-      "angle": 90
+     "role": "Dimmer",
+     "idle": 0
     },
     {
-      "id": "par-2",
-      "name": "PAR 2 / Bandas",
-      "address": 17,
-      "effect": 0,
-      "channels": [
-        { "role": "Dimmer", "idle": 0 },
-        { "role": "Vermelho", "idle": 0 },
-        { "role": "Verde", "idle": 0 },
-        { "role": "Azul", "idle": 0 },
-        { "role": "Branco", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Estrobo", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 }
-      ],
-      "x": 330,
-      "y": 240,
-      "angle": 90
+     "role": "Vermelho",
+     "idle": 0
     },
     {
-      "id": "par-3",
-      "name": "PAR 3 / Pulso",
-      "address": 33,
-      "effect": 1,
-      "channels": [
-        { "role": "Dimmer", "idle": 0 },
-        { "role": "Vermelho", "idle": 0 },
-        { "role": "Verde", "idle": 0 },
-        { "role": "Azul", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 }
-      ],
-      "x": 500,
-      "y": 240,
-      "angle": 90
+     "role": "Verde",
+     "idle": 0
     },
     {
-      "id": "par-4",
-      "name": "PAR 4 / Perseguição",
-      "address": 49,
-      "effect": 4,
-      "channels": [
-        { "role": "Dimmer", "idle": 0 },
-        { "role": "Vermelho", "idle": 0 },
-        { "role": "Verde", "idle": 0 },
-        { "role": "Azul", "idle": 0 },
-        { "role": "Branco", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 }
-      ],
-      "x": 670,
-      "y": 240,
-      "angle": 90
+     "role": "Azul",
+     "idle": 0
     },
     {
-      "id": "par-5",
-      "name": "PAR 5 / Arco-íris",
-      "address": 65,
-      "effect": 3,
-      "channels": [
-        { "role": "Dimmer", "idle": 0 },
-        { "role": "Vermelho", "idle": 0 },
-        { "role": "Verde", "idle": 0 },
-        { "role": "Azul", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 },
-        { "role": "Não identificado", "idle": 0 }
-      ],
-      "x": 840,
-      "y": 240,
-      "angle": 90
+     "role": "Branco",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Estrobo",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
     }
-  ],
-  "scenes": [
+   ],
+   "x": 160,
+   "y": 240,
+   "angle": 90
+  },
+  {
+   "id": "par-2",
+   "name": "PAR 2 / Bandas",
+   "address": 17,
+   "effect": 2,
+   "channels": [
     {
-      "name": "LOW / Vermelho",
-      "colors": {
-        "par-1": "#b40000",
-        "par-2": "#b40000",
-        "par-3": "#b40000",
-        "par-4": "#b40000",
-        "par-5": "#b40000"
-      },
-      "values": {}
+     "role": "Dimmer",
+     "idle": 0
     },
     {
-      "name": "MID / Azul",
-      "colors": {
-        "par-1": "#0000b4",
-        "par-2": "#0000b4",
-        "par-3": "#0000b4",
-        "par-4": "#0000b4",
-        "par-5": "#0000b4"
-      },
-      "values": {}
+     "role": "Vermelho",
+     "idle": 0
     },
     {
-      "name": "HI / Violeta",
-      "colors": {
-        "par-1": "#6900b4",
-        "par-2": "#6900b4",
-        "par-3": "#6900b4",
-        "par-4": "#6900b4",
-        "par-5": "#6900b4"
-      },
-      "values": {}
+     "role": "Verde",
+     "idle": 0
+    },
+    {
+     "role": "Azul",
+     "idle": 0
+    },
+    {
+     "role": "Branco",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Estrobo",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
     }
-  ],
-  "audioDevice": "{0.0.1.00000000}.{c6f2645c-56bb-4e7e-9da2-236f7f38f800}",
-  "provisionalDemo": false,
-  "liveColors": {},
-  "liveValues": {}
+   ],
+   "x": 330,
+   "y": 240,
+   "angle": 90
+  },
+  {
+   "id": "par-3",
+   "name": "PAR 3 / Pulso",
+   "address": 33,
+   "effect": 1,
+   "channels": [
+    {
+     "role": "Dimmer",
+     "idle": 0
+    },
+    {
+     "role": "Vermelho",
+     "idle": 0
+    },
+    {
+     "role": "Verde",
+     "idle": 0
+    },
+    {
+     "role": "Azul",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    }
+   ],
+   "x": 500,
+   "y": 240,
+   "angle": 90
+  },
+  {
+   "id": "par-4",
+   "name": "PAR 4 / Perseguição",
+   "address": 49,
+   "effect": 4,
+   "channels": [
+    {
+     "role": "Dimmer",
+     "idle": 0
+    },
+    {
+     "role": "Vermelho",
+     "idle": 0
+    },
+    {
+     "role": "Verde",
+     "idle": 0
+    },
+    {
+     "role": "Azul",
+     "idle": 0
+    },
+    {
+     "role": "Branco",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    }
+   ],
+   "x": 670,
+   "y": 240,
+   "angle": 90
+  },
+  {
+   "id": "par-5",
+   "name": "PAR 5 / Arco-íris",
+   "address": 65,
+   "effect": 3,
+   "channels": [
+    {
+     "role": "Dimmer",
+     "idle": 0
+    },
+    {
+     "role": "Vermelho",
+     "idle": 0
+    },
+    {
+     "role": "Verde",
+     "idle": 0
+    },
+    {
+     "role": "Azul",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    },
+    {
+     "role": "Não identificado",
+     "idle": 0
+    }
+   ],
+   "x": 840,
+   "y": 240,
+   "angle": 90
+  }
+ ],
+ "scenes": [
+  {
+   "name": "LOW / Vermelho",
+   "colors": {
+    "par-1": "#b40000",
+    "par-2": "#b40000",
+    "par-3": "#b40000",
+    "par-4": "#b40000",
+    "par-5": "#b40000"
+   },
+   "values": {}
+  },
+  {
+   "name": "MID / Azul",
+   "colors": {
+    "par-1": "#0000b4",
+    "par-2": "#0000b4",
+    "par-3": "#0000b4",
+    "par-4": "#0000b4",
+    "par-5": "#0000b4"
+   },
+   "values": {}
+  },
+  {
+   "name": "HI / Violeta",
+   "colors": {
+    "par-1": "#6900b4",
+    "par-2": "#6900b4",
+    "par-3": "#6900b4",
+    "par-4": "#6900b4",
+    "par-5": "#6900b4"
+   },
+   "values": {}
+  }
+ ],
+ "audioDevice": "{0.0.1.00000000}.{c6f2645c-56bb-4e7e-9da2-236f7f38f800}",
+ "provisionalDemo": false,
+ "liveColors": {},
+ "liveValues": {}
 }

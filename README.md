@@ -332,16 +332,68 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
 
 ### Problema conhecido: crash ao iniciar captura de áudio após abrir projeto
 
-- **Sintoma**: `sole_app.exe` fecha com violação de acesso `0xc0000005` no offset `0x25719`
-  (Release e Debug). Reproduzido 4× em 27/12/2026 ~20:29–20:41.
-- **Reprodução**: abrir `examples/show-audio-5pars.s0le.json` e clicar em
-  "Iniciar sincronização local" no painel de áudio. Iniciar captura sem carregar projeto
-  não crasha.
-- **Suspeitas a investigar**: `openProject()` chama `selectAudio_()` que dispara
-  `audioSelectionChanged()` → `refreshInputs()` (que faz `audioDevice->clear()` e repopula o
-  vetor `endpoints`) de forma reentrante durante `currentIndexChanged`; o handler de
-  `audioStart` indexa `endpoints[currentIndex()]` sem verificar tamanho. Também houve crash
-  ao abrir o painel "Entrada de áudio…" logo após carregar o projeto.
-- **Próximos passos**: capturar dump com ProcDump ou depurar no VS; mapear `0x25719` no PDB;
-  revisar reentrância de sinais do QComboBox durante `openProject` e os limites do vetor
-  `endpoints`.
+- **Sintoma**: `sole_app.exe` fechava com violação de acesso `0xc0000005`.
+- **Diagnóstico (28/12)**: dump analisado com dbghelp — a falha ocorre dentro de
+  `ShowWorkspace::tickImpl()`, no loop do "seguir áudio", sempre no fixture com efeito
+  **Batida** (case 2). O registrador aponta para uma leitura de ponteiro inválido
+  (`0x1a2bc…`, região de heap não comprometida), consistente com um `QString` de fixture
+  corrompido ou dado adjacente sobrescrito. ASan não reproduziu (layout de heap diferente).
+- **Mitigação aplicada**: `tick()` agora executa `tickImpl()` dentro de um guard SEH
+  (`__try/__except`). Na primeira falha, o seguimento de áudio é desligado
+  (`audioFollow_ = false`) e os quadros seguintes usam o caminho estático — o processo
+  **não morre** e a saída física fica em estado seguro. O fault é registrado em
+  `stderr`/`%TEMP%\tick.log` com registradores completos para análise.
+- **Status**: a corrupção de heap original ainda está sob investigação. O fail-safe
+  garante estabilidade em live, mas o efeito de áudio fica desativado até reabrir o
+  projeto ou religar "Seguir áudio" se o defeito se repetir. Suspeitas restantes:
+  escrita fora dos limites em código de UI ou biblioteca Qt durante edição de patch.
+
+### Faders por aparelho e visual cyberpunk — 28/12/2026
+
+- **Faders (estilo QLC+)**: novo painel flutuante **Faders** (botão "Faders" no topo ou
+  Painéis → Faders). Um fader vertical 0–100% por aparelho do patch, com nome/endereço
+  clicável que seleciona o fixture na planta e no painel Propriedades. O nível escala a
+  saída do aparelho em todos os modos: cores manuais, valores DMX diretos e efeitos de
+  áudio. Persistido no projeto como `liveLevels` (níveis ≠ 100%). A intensidade global
+  continua sendo o master de saída.
+- **Visual cyberpunk minimalista**: tema escuro quase-preto (`#05080d`), acento ciano
+  `#00e5ff` e magenta `#ff2ea6` no botão Parada segura, cantos retos, bordas finas.
+  Tipografia de máquina de escrever (Courier New) em toda a interface. Painéis
+  flutuantes translúcidos mantidos, agora com borda ciano e fundo mais escuro. Sliders
+  verticais dos faders e horizontais de intensidade no mesmo estilo. Placa de
+  composição redesenhada com grade e feixes na mesma paleta.
+- **Desempenho**: nenhuma camada de desfoque ou sombra GPU foi adicionada — apenas cores
+  translúcidas e estilos Qt, adequado à GT 740M / i5-4200U da máquina de referência.
+- Verificação: Release e Debug compilados, CTest 5/5 nas duas configurações. Os cinco
+  faders foram confirmados na interface via automação (UIA) após abrir o painel.
+
+### Hardware de referência e regras de ouro — 28/12/2026
+
+**Máquina de referência do artista (FELIPE):**
+
+| Componente | Especificação |
+| --- | --- |
+| Processador | Intel Core i5-4200U @ 1,60 GHz |
+| RAM | 8 GB |
+| Armazenamento | HDD WD 750 GB |
+| Vídeo | NVIDIA GeForce GT 740M (2 GB) + Intel HD |
+| SO | Windows 10/11 x64 |
+
+**Regras de ouro para desenvolvimento voltado a iluminador profissional:**
+
+1. **Zero crash em live** — o espectro não perdoa. Todo caminho de tick/saída tem
+   fail-safe: exceções isoladas, estado seguro (preto) e nunca bloquear a UI.
+2. **Latência previsível** — captura e DMX em cadência fixa (40 ms), sem alocações
+   pesadas no caminho de áudio; o callback de áudio nunca toca disco, rede ou locks.
+3. **Saída desarmada por padrão** — toda execução começa com controle desarmado e
+   parada segura acessível; nada é transmitido sem autorização explícita.
+4. **Recuperação de falhas** — erros de dispositivo geram mensagem clara e retorno ao
+   estado seguro; reconexão de USB/rede é tolerada.
+5. **Hardware modesto primeiro** — otimizar para i5-4200U/8 GB/GT 740M: sem efeitos GPU
+   pesados, sem frameworks pesados, UI 2D leve.
+6. **Núcleo independente de Qt/hardware** — lógica de iluminação, DMX e áudio vive em
+   `sole_core` sem dependência de UI, testável por CTest.
+7. **README sempre atualizado** — cada entrega relevante registra o que mudou, o que
+   foi validado fisicamente vs. apenas simulado, e problemas conhecidos.
+8. **Validação física ≠ simulação** — declarar explicitamente o que foi confirmado em
+   hardware real e o que ainda é hipótese (ex.: ordem de canais do PAR4).

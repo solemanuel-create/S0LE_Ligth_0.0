@@ -61,6 +61,9 @@ public:
     bool canClose() { return discardAllowed(); }
     void followAudio() { audioFollow_ = true; rawOverrides_.clear(); }
     void audioSelectionChanged() { changed(); }
+    QMap<QString, int> faderLevels() const { return faderLevels_; }
+    int faderLevel(const QString& id) const { return faderLevels_.value(id, 100); }
+    void setFaderLevel(const QString& id, int level);
 private:
     QWidget* parent_;
     const sole::LightingState& state_;
@@ -73,6 +76,7 @@ private:
     std::vector<ShowScene> scenes_;
     QMap<QString, QColor> colors_;
     QMap<QString, std::vector<int>> rawOverrides_;
+    QMap<QString, int> faderLevels_;
     QString path_;
     bool dirty_ = false;
     bool audioFollow_ = true, outputEnabled_ = false;
@@ -88,6 +92,8 @@ private:
     void defaults();
     bool discardAllowed();
     void tick();
+    void tickImpl();
+    void tickFault(struct _EXCEPTION_POINTERS* ep);
     void changed() { dirty_ = true; }
     bool validPatch(QString* reason = nullptr) const;
     bool mapped(const ShowFixture& f) const;

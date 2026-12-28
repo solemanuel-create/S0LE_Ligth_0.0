@@ -27,7 +27,10 @@
 #include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
+#include <windows.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <array>
 
 namespace {
@@ -79,7 +82,8 @@ ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
 }
 void ShowWorkspace::defaults() {
     provisionalDemo_ = false; audioFollow_ = true;
-    fixtures_.clear(); scenes_.clear(); colors_.clear(); rawOverrides_.clear(); probeFixture_ = -1;
+    fixtures_.clear(); scenes_.clear(); colors_.clear(); rawOverrides_.clear();
+    faderLevels_.clear(); probeFixture_ = -1;
     const std::array<QString, 9> rgbw9{dimmer, red, green, blue, white, unknown, strobo, unknown, unknown};
     const std::array<QString, 9> rgb7{dimmer, red, green, blue, unknown, unknown, unknown, unknown, unknown};
     const std::array<QString, 9> rgbw7{dimmer, red, green, blue, white, unknown, unknown, unknown, unknown};
@@ -155,10 +159,13 @@ void ShowWorkspace::saveProject(bool saveAs) {
         for (auto it = s.colors.begin(); it != s.colors.end(); ++it) colors.insert(it.key(), it.value().name());
         scenes.append(QJsonObject{{"name",s.name},{"colors",colors},{"values",encodeValues(s.values)}});
     }
+    QJsonObject liveLevels;
+    for (auto it=faderLevels_.begin();it!=faderLevels_.end();++it)
+        if (it.value()!=100) liveLevels.insert(it.key(),it.value());
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
-                                            {"audioDevice",audioDevice_()},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)}}).toJson()) < 0
+                                            {"audioDevice",audioDevice_()},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
         || !file.commit()) {
         QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto."); return;
     }
@@ -305,6 +312,10 @@ void ShowWorkspace::openProject() {
     }
     rawOverrides_=decodeValues(root["liveValues"].toObject());
     audioFollow_=colors_.isEmpty() && rawOverrides_.isEmpty();
+    faderLevels_.clear();
+    auto liveLevels=root["liveLevels"].toObject();
+    for (auto it=liveLevels.begin();it!=liveLevels.end();++it)
+        if (ids.contains(it.key())) faderLevels_[it.key()]=qBound(0,it.value().toInt(100),100);
     selectAudio_(root["audioDevice"].toString());
     dirty_ = false;
     for (auto** d : {&fixtureDialog_, &sceneDialog_, &outputDialog_})
@@ -321,15 +332,17 @@ sole::DmxFrame ShowWorkspace::frame() const {
     if (!validPatch()) return out;
     for (int i = 0; i < int(fixtures_.size()); ++i) {
         const auto& f = fixtures_[i];
+        const float levelScale = faderLevels_.value(f.id, 100) / 100.0f;
         if (probeFixture_ < 0 && rawOverrides_.contains(f.id)) {
             if (state_.outputPercent() > 0) {
                 const auto values = rawOverrides_.value(f.id);
                 for (int c = 0; c < int(f.channels.size()) && c < int(values.size()); ++c)
-                    out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(qBound(0, values[c], 255));
+                    out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(
+                        qBound(0, int(values[c] * levelScale), 255));
             }
             continue;
         }
-        QColor color = colors_.value(f.id, QColor(0,0,0));
+        QColor color = scaled(colors_.value(f.id, QColor(0,0,0)), levelScale);
         if (!audioFollow_ && probeFixture_ < 0) color = scaled(color, state_.outputPercent()/100.0f);
         bool lit = color.red() || color.green() || color.blue();
         bool hasWhite = std::any_of(f.channels.begin(), f.channels.end(),
@@ -356,11 +369,50 @@ sole::DmxFrame ShowWorkspace::frame() const {
     }
     return out;
 }
+void ShowWorkspace::setFaderLevel(const QString& id, int level) {
+    level = qBound(0, level, 100);
+    if (faderLevels_.value(id, 100) == level) return;
+    if (level == 100) faderLevels_.remove(id); else faderLevels_[id] = level;
+    changed();
+}
 void ShowWorkspace::blackout() {
     probeFixture_ = -1; probeUntil_ = 0; colors_.clear(); rawOverrides_.clear();
     dmx_.frame({}); preview_({});
 }
+void ShowWorkspace::tickFault(struct _EXCEPTION_POINTERS* ep) {
+    static int faults = 0;
+    ++faults;
+    // Fail-safe: desliga o seguimento de áudio para os próximos quadros usarem
+    // o caminho estático em vez de repetir a falha a cada tick.
+    audioFollow_ = false;
+    if (faults <= 5 || faults % 200 == 0) {
+        const auto* rec = ep->ExceptionRecord;
+        const auto* ctx = ep->ContextRecord;
+        HMODULE self = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)ctx->Rip, &self);
+        std::fprintf(stderr,
+            "[tick] falha 0x%08lx addr=0x%llx rip=0x%llx rva=0x%llx rax=0x%llx rbx=0x%llx rcx=0x%llx rdx=0x%llx rsi=0x%llx rdi=0x%llx rbp=0x%llx rsp=0x%llx\n",
+            (unsigned long)rec->ExceptionCode,
+            (unsigned long long)(rec->NumberParameters > 1 ? rec->ExceptionInformation[1] : 0),
+            (unsigned long long)ctx->Rip,
+            (unsigned long long)(self ? (ULONG64)ctx->Rip - (ULONG64)self : 0),
+            (unsigned long long)ctx->Rax, (unsigned long long)ctx->Rbx,
+            (unsigned long long)ctx->Rcx, (unsigned long long)ctx->Rdx,
+            (unsigned long long)ctx->Rsi, (unsigned long long)ctx->Rdi,
+            (unsigned long long)ctx->Rbp, (unsigned long long)ctx->Rsp);
+    }
+}
 void ShowWorkspace::tick() {
+    // Fail-safe de live: qualquer falha interna do quadro de tick é isolada aqui
+    // para nunca derrubar o processo no meio de um espetáculo.
+    __try {
+        tickImpl();
+    } __except (tickFault(GetExceptionInformation()), EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+void ShowWorkspace::tickImpl() {
     if (outputEnabled_ && !dmx_.error().empty()) {
         outputEnabled_ = false; dmx_.close();
         QMessageBox::warning(parent_, "Saída USB", QString::fromStdString(dmx_.error()));
@@ -376,7 +428,14 @@ void ShowWorkspace::tick() {
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const int count = int(fixtures_.size());
+        static const bool tickDbg = std::getenv("SOLE_TICK_DEBUG") != nullptr;
+        if (tickDbg)
+            std::fprintf(stderr, "[tick] n=%d cap=%lld data=%p\n", count,
+                         (long long)fixtures_.capacity(), (const void*)fixtures_.data());
         for (int i = 0; i < count; ++i) {
+            if (tickDbg)
+                std::fprintf(stderr, "[tick] i=%d fx=%p effect=%d\n", i,
+                             (const void*)&fixtures_[i], fixtures_[i].effect);
             int r = 0, g = 0, bl = 0;
             switch (fixtures_[i].effect) {
             case 1: {
@@ -401,6 +460,7 @@ void ShowWorkspace::tick() {
                 r = qMin(255, int(b.low * gain * 255 + b.high * gain * 110));
                 bl = qMin(255, int(b.mid * gain * 160 + b.high * gain * 255));
             }
+            if (tickDbg) std::fprintf(stderr, "[tick] i=%d id-touch\n", i);
             colors_[fixtures_[i].id] = scaled(QColor(r, g, bl), master);
         }
     }
@@ -704,6 +764,7 @@ void ShowWorkspace::guide() {
     <h2>5. Cenas</h2><p>Abra Cenas, crie uma cena, escolha a cor de cada aparelho e salve. Execute a cena e arme o controle com intensidade acima de zero para a saída física.</p>
     <h2>6. Áudio</h2><p>Em Configurações → Entrada de áudio, selecione a entrada correta do espetáculo — para a Yamaha MG-XU use "Entrada / Linha (2- MG-XU)", não o microfone Realtek. Inicie a sincronização e confira os medidores se moverem. LOW controla vermelho, MID azul e HI violeta. Em Propriedades, o campo "Efeito de áudio" escolhe o efeito de cada aparelho (Bandas, Pulso, Batida, Arco-íris ou Perseguição). Arme a intensidade para enviar as cores aos fixtures mapeados.</p>
     <h2>7. Composição local</h2><p>Clique em um aparelho na planta e arraste para posicioná-lo. Em Propriedades, ajuste nome, endereço, quantidade de canais e direção. Use Adicionar, Duplicar e Excluir para organizar a planta. Aplique alterações de propriedades e valores DMX pelos respectivos botões. A cor de prévia usa os canais identificados quando a saída é armada. Valores DMX diretos são enviados exatamente como informados quando o controle está armado e a intensidade é maior que zero.</p>
+    <h2>8. Faders</h2><p>O painel Faders (botão "Faders" no topo ou Painéis → Faders) mostra um fader vertical por aparelho, de 0 a 100%. Arrastar o fader ajusta o nível daquele fixture em tempo real, em qualquer modo (manual, valores DMX ou áudio). O nível é salvo no projeto. Clique no nome do aparelho no fader para selecioná-lo na planta. A intensidade global continua sendo o controle mestre de saída.</p>
     <p>Referências de fluxo de trabalho <a href="https://docs.qlcplus.org/v4/fixture-definition-editor/channels">QLC+</a> e <a href="https://www.freestylersupport.com/wiki/fixture_creator%3Abefore_making_a_fixture">FreeStyler</a>.</p>
     )HTML");
     auto* close = new QPushButton("Fechar"); layout->addWidget(close);

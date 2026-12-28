@@ -2,6 +2,7 @@
 #include <QComboBox>
 #include <QColorDialog>
 #include <QFormLayout>
+#include <QFontMetrics>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -11,6 +12,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QSlider>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -32,16 +34,16 @@ QPointF CompositionView::point(const ShowFixture& f) const {
 }
 void CompositionView::paintEvent(QPaintEvent*) {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-    QLinearGradient bg(0,0,width(),height()); bg.setColorAt(0,QColor("#121f2d")); bg.setColorAt(1,QColor("#101721"));
-    p.setPen(Qt::NoPen); p.setBrush(bg); p.drawRoundedRect(rect(),14,14);
+    QLinearGradient bg(0,0,width(),height()); bg.setColorAt(0,QColor("#0a121c")); bg.setColorAt(1,QColor("#060b12"));
+    p.setPen(Qt::NoPen); p.setBrush(bg); p.drawRoundedRect(rect(),10,10);
     auto a = area();
-    p.setPen(QPen(QColor("#29404f"),1));
+    p.setPen(QPen(QColor("#0e2836"),1));
     for (int i=0;i<=20;++i) {
         double x=a.left()+a.width()*i/20, y=a.top()+a.height()*i/20;
         p.drawLine(QPointF(x,a.top()),QPointF(x,a.bottom()));
         p.drawLine(QPointF(a.left(),y),QPointF(a.right(),y));
     }
-    p.setPen(QPen(QColor("#467283"),1)); p.setBrush(Qt::NoBrush); p.drawRect(a);
+    p.setPen(QPen(QColor("#155e75"),1)); p.setBrush(Qt::NoBrush); p.drawRect(a);
     p.save(); p.setClipRect(a);
     if (workspace_) {
         const auto& fixtures = workspace_->visualFixtures();
@@ -68,16 +70,16 @@ void CompositionView::paintEvent(QPaintEvent*) {
             const auto& f=fixtures[i]; QPointF pos=point(f);
             bool selected=f.id==selected_;
             QColor c=colorAt(i);
-            p.setPen(QPen(selected ? QColor("#80f3de") : QColor("#53788a"), selected ? 2.5 : 1.2));
-            p.setBrush(QColor("#203543")); p.drawRoundedRect(QRectF(pos.x()-12,pos.y()-9,24,18),4,4);
-            p.setPen(Qt::NoPen); p.setBrush(c == QColor(0,0,0) ? QColor("#5d8697") : c);
+            p.setPen(QPen(selected ? QColor("#00e5ff") : QColor("#1f5a6e"), selected ? 2.5 : 1.2));
+            p.setBrush(QColor("#0d1c28")); p.drawRoundedRect(QRectF(pos.x()-12,pos.y()-9,24,18),3,3);
+            p.setPen(Qt::NoPen); p.setBrush(c == QColor(0,0,0) ? QColor("#2a6a80") : c);
             p.drawEllipse(pos,4,4);
-            p.setPen(selected ? QColor("#a5ffe8") : QColor("#c1d3df"));
+            p.setPen(selected ? QColor("#a8f6ff") : QColor("#7fa8bd"));
             p.drawText(QRectF(pos.x()-36,pos.y()+11,72,18),Qt::AlignCenter,QString("%1 · %2").arg(i+1).arg(f.address,3,10,QLatin1Char('0')));
         }
     }
     p.restore();
-    p.setPen(QColor("#a9c5d4"));
+    p.setPen(QColor("#5f8296"));
     p.drawText(QRect(24,8,width()-48,30),Qt::AlignVCenter|Qt::AlignLeft,"PLANTA  /  COMPOSIÇÃO LOCAL");
     p.drawText(QRect(24,height()-32,width()-48,24),Qt::AlignVCenter|Qt::AlignRight,
                demo_ ? "DEMONSTRAÇÃO  /  SOMENTE LOCAL" : audio_ ? "ÁUDIO  /  PRÉVIA" : "Selecione e arraste um aparelho");
@@ -209,4 +211,65 @@ void CompositionInspector::load() {
         channels_->setCellWidget(i,2,v);
     }
     status_->setText("Arraste na planta ou edite os valores e aplique.");
+}
+
+FaderStrip::FaderStrip(ShowWorkspace& workspace, QWidget* parent)
+    : QWidget(parent), workspace_(workspace) {
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    row_ = new QHBoxLayout;
+    row_->setContentsMargins(0, 0, 0, 0);
+    row_->setSpacing(10);
+    row_->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
+    layout->addLayout(row_, 1);
+    rebuild();
+}
+void FaderStrip::refresh() { rebuild(); }
+void FaderStrip::rebuild() {
+    while (row_->count()) {
+        auto* item = row_->takeAt(0);
+        delete item->widget();
+        delete item;
+    }
+    channels_.clear();
+    const auto& fixtures = workspace_.visualFixtures();
+    for (const auto& f : fixtures) {
+        auto* column = new QWidget;
+        auto* colLayout = new QVBoxLayout(column);
+        colLayout->setContentsMargins(2, 0, 2, 0);
+        colLayout->setSpacing(4);
+        auto* name = new QPushButton;
+        name->setObjectName("faderName");
+        name->setFixedWidth(104);
+        name->setToolTip(f.name);
+        QFontMetrics fm(name->font());
+        name->setText(QString("%1\n%2").arg(f.address, 3, 10, QLatin1Char('0'))
+                      .arg(fm.elidedText(f.name, Qt::ElideRight, 96)));
+        colLayout->addWidget(name, 0, Qt::AlignHCenter);
+        auto* slider = new QSlider(Qt::Vertical);
+        slider->setRange(0, 100);
+        slider->setFixedSize(34, 190);
+        slider->setValue(workspace_.faderLevel(f.id));
+        auto* value = new QLabel(QString::number(slider->value()) + "%");
+        value->setObjectName("faderValue");
+        value->setAlignment(Qt::AlignCenter);
+        colLayout->addWidget(slider, 0, Qt::AlignHCenter);
+        colLayout->addWidget(value, 0, Qt::AlignHCenter);
+        const QString id = f.id;
+        QObject::connect(name, &QPushButton::clicked, this, [this, id] {
+            if (onSelect) onSelect(id);
+        });
+        QObject::connect(slider, &QSlider::valueChanged, this, [this, id, value](int v) {
+            workspace_.setFaderLevel(id, v);
+            value->setText(QString::number(v) + "%");
+        });
+        row_->addWidget(column);
+        channels_.push_back({id, slider, value, name});
+    }
+    if (fixtures.empty()) {
+        auto* empty = new QLabel("Nenhum aparelho no patch. Use Fixtures e patch.");
+        empty->setObjectName("muted");
+        row_->addWidget(empty);
+    }
 }

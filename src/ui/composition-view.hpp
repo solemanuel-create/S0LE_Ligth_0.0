@@ -9,6 +9,8 @@ class QComboBox;
 class QTableWidget;
 class QLabel;
 class QPushButton;
+class QSlider;
+class QHBoxLayout;
 
 class CompositionView : public QWidget {
 public:
@@ -53,4 +55,24 @@ private:
     QPushButton *apply_, *color_, *raw_;
     const ShowFixture* current() const;
     void load();
+};
+
+// Faixa de faders verticais (estilo QLC+): um por fixture do patch.
+// Cada fader define o nível 0-100% do aparelho e é persistido no projeto.
+class FaderStrip : public QWidget {
+public:
+    FaderStrip(ShowWorkspace& workspace, QWidget* parent = nullptr);
+    void refresh();
+    std::function<void(QString)> onSelect;
+private:
+    struct Channel {
+        QString id;
+        QSlider* slider;
+        QLabel* value;
+        QPushButton* name;
+    };
+    ShowWorkspace& workspace_;
+    QHBoxLayout* row_;
+    std::vector<Channel> channels_;
+    void rebuild();
 };

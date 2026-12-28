@@ -52,9 +52,9 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(QColor(89, 199, 203, 115), 1));
-        p.setBrush(QColor(19, 31, 43, 232));
-        p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 14, 14);
+        p.setPen(QPen(QColor(0, 229, 255, 110), 1));
+        p.setBrush(QColor(7, 13, 20, 238));
+        p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 10, 10);
     }
 };
 
@@ -114,7 +114,7 @@ static QVBoxLayout* floatingLayout(GlassPanel* panel, const QString& name) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    app.setFont(QFont("Segoe UI", 10));
+    app.setFont(QFont("Courier New", 10));
     sole::LightingState state;
     AudioCapture audio;
     WorkspaceWindow window;
@@ -142,6 +142,9 @@ int main(int argc, char** argv) {
     top->addWidget(slButton);
     auto* artButton = new QPushButton("Art-Net  ○");
     top->addWidget(artButton);
+    auto* faderButton = new QPushButton("Faders  ○");
+    faderButton->setToolTip("Faders de nível por aparelho (estilo QLC+)");
+    top->addWidget(faderButton);
     top->addWidget(menuButton);
     top->addWidget(controlButton);
     layout->addLayout(top);
@@ -186,7 +189,7 @@ int main(int argc, char** argv) {
     auto* grid = new QGridLayout;
     grid->setSpacing(8);
     menuLayout->addLayout(grid);
-    const QStringList modules = {"Áudio", "Fixtures", "Cenas"};
+    const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders"};
     auto place = [&](QWidget* panel, QWidget* anchor) {
         panel->adjustSize();
         QPoint point = anchor->mapToGlobal(QPoint(anchor->width() - panel->width(), anchor->height() + 8));
@@ -218,7 +221,7 @@ int main(int argc, char** argv) {
         auto* meter = new QProgressBar;
         meter->setRange(0, 100);
         meter->setValue(0);
-        meter->setStyleSheet("QProgressBar { background: #182733; border: 1px solid #385263; border-radius: 5px; text-align: center; } QProgressBar::chunk { background: " + color + "; border-radius: 4px; }");
+        meter->setStyleSheet("QProgressBar { background: #0a1420; border: 1px solid #14384a; border-radius: 3px; text-align: center; color: #4d6a7d; } QProgressBar::chunk { background: " + color + "; border-radius: 2px; }");
         audioLayout->addWidget(meter);
         return meter;
     };
@@ -266,7 +269,8 @@ int main(int argc, char** argv) {
         if (audio.running()) {
             stopAudio();
             audioStatus->setText("Captura desligada.");
-        } else if (audioDevice->currentIndex() >= 0) {
+        } else if (audioDevice->currentIndex() >= 0
+                   && audioDevice->currentIndex() < int(endpoints.size())) {
             audio.start(audioDevice->currentData().toString().toStdWString(),
                         endpoints[std::size_t(audioDevice->currentIndex())].loopback);
             audioDevice->setEnabled(false);
@@ -314,6 +318,16 @@ int main(int argc, char** argv) {
     window.addDockWidget(Qt::RightDockWidgetArea, inspector);
     stage->onSelect = [inspector](QString id) { inspector->select(id); };
     stage->onMove = [inspector](QString) { inspector->updatePosition(); };
+    auto* faderPanel = new GlassPanel(&window, flags);
+    auto* faderLayout = floatingLayout(faderPanel, "Faders  /  Nível por aparelho");
+    faderLayout->addWidget(label("Arraste para ajustar  ·  0–100%  ·  salvo no projeto", "muted"));
+    auto* faderStrip = new FaderStrip(workspace);
+    faderLayout->addWidget(faderStrip, 1);
+    faderStrip->onSelect = [inspector](QString id) { inspector->select(id); };
+    QObject::connect(faderButton, &QPushButton::clicked, &window, [&] {
+        if (faderPanel->isVisible()) faderPanel->hide();
+        else { place(faderPanel, faderButton); faderStrip->refresh(); }
+    });
     QObject::connect(audioDevice, &QComboBox::currentIndexChanged, &window, [&](int i) {
         if (i >= 0) workspace.audioSelectionChanged();
     });
@@ -321,10 +335,10 @@ int main(int argc, char** argv) {
     auto* fileMenu = window.menuBar()->addMenu("Arquivo");
     auto* newAction = fileMenu->addAction("Novo");
     newAction->setShortcut(QKeySequence::New);
-    QObject::connect(newAction, &QAction::triggered, &window, [&] { workspace.newProject(); inspector->refresh(); });
+    QObject::connect(newAction, &QAction::triggered, &window, [&] { workspace.newProject(); inspector->refresh(); faderStrip->refresh(); });
     auto* openAction = fileMenu->addAction("Abrir…");
     openAction->setShortcut(QKeySequence::Open);
-    QObject::connect(openAction, &QAction::triggered, &window, [&] { workspace.openProject(); inspector->refresh(); });
+    QObject::connect(openAction, &QAction::triggered, &window, [&] { workspace.openProject(); inspector->refresh(); faderStrip->refresh(); });
     auto* saveAction = fileMenu->addAction("Salvar");
     saveAction->setShortcut(QKeySequence::Save);
     QObject::connect(saveAction, &QAction::triggered, &window, [&] { workspace.saveProject(); });
@@ -340,7 +354,7 @@ int main(int argc, char** argv) {
                      [&] { workspace.output(); });
     auto* showMenu = window.menuBar()->addMenu("Espetáculo");
     QObject::connect(showMenu->addAction("Fixtures e patch…"), &QAction::triggered, &window,
-                     [&] { workspace.fixtures(); inspector->refresh(); });
+                     [&] { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); });
     QObject::connect(showMenu->addAction("Cenas…"), &QAction::triggered, &window,
                      [&] { workspace.scenes(); });
     QObject::connect(showMenu->addAction("Seguir áudio"), &QAction::triggered, &window,
@@ -361,7 +375,7 @@ int main(int argc, char** argv) {
             }
         }
         if (selected >= 0) { audioDevice->setCurrentIndex(selected); audioStart->click(); }
-        inspector->refresh();
+        inspector->refresh(); faderStrip->refresh();
         stage->update();
         QMessageBox::information(&window, "Demonstração preparada",
             selected >= 0 ? "Entrada Yamaha selecionada. Confira os medidores. O perfil DMX é provisório. Valide os canais na sonda antes de ativar a saída USB e armar."
@@ -482,6 +496,7 @@ int main(int argc, char** argv) {
             QStringLiteral("      ") +
             (workspace.usbActive() ? QStringLiteral("USB DMX  ●  ATIVO")
                                    : QStringLiteral("USB DMX  ○  INATIVO")));
+        faderButton->setText(faderPanel->isVisible() ? "Faders  ●" : "Faders  ○");
     });
     footerTimer->start(250);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, stopArt);
@@ -603,8 +618,9 @@ int main(int argc, char** argv) {
         QObject::connect(button, &QPushButton::clicked, &window, [&, i] {
             menu->hide();
             if (i == 0) place(audioPanel, menuButton);
-            else if (i == 1) { workspace.fixtures(); inspector->refresh(); }
-            else workspace.scenes();
+            else if (i == 1) { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); }
+            else if (i == 2) workspace.scenes();
+            else { place(faderPanel, faderButton); faderStrip->refresh(); }
         });
     }
     auto* floating = new GlassPanel(&window, flags);
@@ -652,34 +668,60 @@ int main(int argc, char** argv) {
         if (floating->isVisible()) floating->hide(); else place(floating, controlButton);
     });
     app.setStyleSheet(R"(
-        QWidget { color: #e1edf3; font-family: 'Segoe UI'; font-size: 14px; background: transparent; }
-        QWidget#root { background: #0c131d; }
-        QLabel#brand { color: #65e1d5; font-size: 28px; font-weight: 700; }
-        QLabel#eyebrow, QLabel#footer { color: #92afbf; font-size: 12px; font-weight: 600; }
-        QLabel#heading { color: #edf6fa; font-size: 30px; font-weight: 600; }
-        QLabel#panelTitle { color: #75ddd4; font-size: 17px; font-weight: 600; }
-        QLabel#muted { color: #a6bbc9; }
-        QLabel#value { color: #72e3d7; font-size: 27px; font-weight: 600; }
-        QLabel#status { color: #a6bbc9; background: #182733; border: 1px solid #314958; border-radius: 12px; padding: 7px 12px; }
-        QLabel#status[armed="true"] { color: #69e1bc; border-color: #3a987e; }
+        QWidget { color: #d8e8f0; font-family: 'Courier New'; font-size: 13px; background: transparent; }
+        QWidget#root { background: #05080d; }
+        QLabel#brand { color: #00e5ff; font-size: 30px; font-weight: 700; letter-spacing: 2px; }
+        QLabel#eyebrow, QLabel#footer { color: #4d6a7d; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#heading { color: #eaf6ff; font-size: 26px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#panelTitle { color: #00e5ff; font-size: 15px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#muted { color: #6d8798; }
+        QLabel#value { color: #00e5ff; font-size: 26px; font-weight: 700; }
+        QLabel#status { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 7px 12px; }
+        QLabel#status[armed="true"] { color: #3dffc8; border-color: #1f7a5c; }
+        QLabel#faderName { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 4px 2px; font-size: 11px; }
+        QLabel#faderName:hover { color: #00e5ff; border-color: #1f6a80; }
+        QLabel#faderName:pressed { background: #0f2432; }
+        QLabel#faderValue { color: #00e5ff; font-size: 11px; font-weight: 700; }
         QLineEdit, QSpinBox, QComboBox, QTableWidget, QListWidget, QTextBrowser {
-            color: #e1edf3; background: #182733; border: 1px solid #3a5567;
-            selection-background-color: #285c68; selection-color: #ffffff;
+            color: #d8e8f0; background: #0a1420; border: 1px solid #14384a;
+            selection-background-color: #0e5a70; selection-color: #ffffff;
         }
-        QLineEdit, QSpinBox, QComboBox { min-height: 24px; border-radius: 5px; padding: 2px 5px; }
-        QHeaderView::section { color: #b9ced9; background: #213342; border: 1px solid #3a5567; padding: 5px; }
-        QDockWidget::title { background: #182733; color: #75ddd4; padding: 8px; }
-        QMenu, QMenuBar { color: #e1edf3; background: #111d28; }
-        QMenu::item:selected, QMenuBar::item:selected { background: #285c68; }
-        QPushButton { background: #213342; border: 1px solid #3a5567; border-radius: 9px; padding: 9px 15px; }
-        QPushButton:hover { background: #2b4453; border-color: #62d9d0; }
-        QPushButton:pressed { background: #315664; }
-        QPushButton:disabled { color: #738590; background: #192632; }
-        QPushButton#stop { color: #ffb4b4; background: #39252f; border-color: #914953; }
-        QPushButton#closeButton { padding: 0; }
-        QSlider::groove:horizontal { height: 6px; background: #304858; border-radius: 3px; }
-        QSlider::sub-page:horizontal { background: #45c8ba; border-radius: 3px; }
-        QSlider::handle:horizontal { background: #9af3e7; width: 16px; margin: -6px 0; border-radius: 8px; }
+        QLineEdit, QSpinBox, QComboBox { min-height: 24px; border-radius: 3px; padding: 2px 5px; }
+        QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: #00e5ff; }
+        QHeaderView::section { color: #7fa8bd; background: #0d1c2a; border: 1px solid #14384a; padding: 5px; font-weight: 700; }
+        QDockWidget::title { background: #0a1420; color: #00e5ff; padding: 8px; font-weight: 700; letter-spacing: 1px; }
+        QMenu, QMenuBar { color: #d8e8f0; background: #070f18; border: 1px solid #14384a; }
+        QMenu::item:selected, QMenuBar::item:selected { background: #0e5a70; color: #ffffff; }
+        QMenu::separator { height: 1px; background: #14384a; }
+        QPushButton { background: #0d1c2a; border: 1px solid #1f4a5e; border-radius: 3px; padding: 8px 14px; color: #cfe6f2; }
+        QPushButton:hover { background: #12303f; border-color: #00e5ff; color: #ffffff; }
+        QPushButton:pressed { background: #0f4256; }
+        QPushButton:disabled { color: #3d5563; background: #0a121c; border-color: #122430; }
+        QPushButton#stop { color: #ff7d9c; background: #2a0f1c; border-color: #7a2b4a; }
+        QPushButton#stop:hover { border-color: #ff2ea6; }
+        QPushButton#closeButton { padding: 0; border: none; color: #4d6a7d; }
+        QPushButton#closeButton:hover { color: #ff2ea6; background: transparent; }
+        QCheckBox { color: #9fd8e8; spacing: 6px; }
+        QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #1f4a5e; border-radius: 2px; background: #0a1420; }
+        QCheckBox::indicator:checked { background: #00e5ff; border-color: #00e5ff; }
+        QProgressBar { background: #0a1420; border: 1px solid #14384a; border-radius: 3px; text-align: center; color: #4d6a7d; }
+        QProgressBar::chunk { border-radius: 2px; }
+        QSlider::groove:horizontal { height: 5px; background: #10222f; border-radius: 2px; }
+        QSlider::sub-page:horizontal { background: #00e5ff; border-radius: 2px; }
+        QSlider::handle:horizontal { background: #d8fbff; width: 14px; margin: -5px 0; border-radius: 2px; border: 1px solid #00e5ff; }
+        QSlider::groove:vertical { width: 5px; background: #10222f; border-radius: 2px; }
+        QSlider::sub-page:vertical { background: #00e5ff; border-radius: 2px; }
+        QSlider::handle:vertical { background: #d8fbff; height: 14px; margin: 0 -5px; border-radius: 2px; border: 1px solid #00e5ff; }
+        QSlider::add-page:vertical { background: #0d1c2a; border-radius: 2px; }
+        QToolTip { color: #d8e8f0; background: #0a1420; border: 1px solid #00e5ff; padding: 4px 6px; }
+        QScrollBar:vertical { background: #0a1420; width: 10px; }
+        QScrollBar::handle:vertical { background: #14384a; border-radius: 3px; min-height: 24px; }
+        QScrollBar::handle:vertical:hover { background: #1f6a80; }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        QScrollBar:horizontal { background: #0a1420; height: 10px; }
+        QScrollBar::handle:horizontal { background: #14384a; border-radius: 3px; min-width: 24px; }
+        QScrollBar::handle:horizontal:hover { background: #1f6a80; }
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
     )");
     refresh();
     window.show();
