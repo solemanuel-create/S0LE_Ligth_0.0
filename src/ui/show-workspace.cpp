@@ -752,7 +752,7 @@ void ShowWorkspace::guide() {
     auto* text = new QTextBrowser; layout->addWidget(text);
     text->setOpenExternalLinks(true);
     text->setHtml(R"HTML(
-    <h1>Guia do S0LE Lighting</h1>
+    <h1>Guia do Ligth_S0Le.0.1</h1>
     <h2>Demonstração</h2><p>Em Espetáculo → Preparar demonstração Yamaha / 5 PARs, carregue o perfil provisório. Os canais são hipóteses editáveis. Valide cada função na sonda antes de transmitir. Selecione a entrada MG-XU e confira os medidores. Ative a saída USB e arme somente após validar.</p>
     <h2>1. Projeto</h2><p>Use Arquivo → Novo, Abrir e Salvar para organizar cada espetáculo. O arquivo guarda o patch e as cenas.</p>
     <h2>Checklist: por que nada acontece?</h2><p>Quase sempre é um destes itens: (1) o controle não está <b>ARMADO</b>; (2) a intensidade está em 0%; (3) a saída física não foi <b>autorizada</b> no painel da interface; (4) nenhum fixture tem cor ou efeito gerando valores; (5) a entrada de áudio errada está selecionada. A autorização e o armamento zeram a cada abertura do aplicativo — é proposital, por segurança.</p>

@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     sole::LightingState state;
     AudioCapture audio;
     WorkspaceWindow window;
-    window.setWindowTitle("S0LE Lighting");
+    window.setWindowTitle("Ligth_S0Le.0.1");
     window.resize(1380, 820);
     window.setMinimumSize(760, 500);
     auto* root = new QWidget;
