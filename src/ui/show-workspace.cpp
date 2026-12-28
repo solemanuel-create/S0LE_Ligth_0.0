@@ -747,25 +747,216 @@ void ShowWorkspace::output() {
 }
 
 void ShowWorkspace::guide() {
-    QDialog dialog(parent_); dialog.setWindowTitle("Ajuda / guia S0LE"); dialog.resize(650, 540);
+    QDialog dialog(parent_); dialog.setWindowTitle("Ajuda / tutorial Ligth_S0Le.0.1"); dialog.resize(720, 640);
     auto* layout = new QVBoxLayout(&dialog);
     auto* text = new QTextBrowser; layout->addWidget(text);
     text->setOpenExternalLinks(true);
     text->setHtml(R"HTML(
-    <h1>Guia do Ligth_S0Le.0.1</h1>
-    <h2>Demonstração</h2><p>Em Espetáculo → Preparar demonstração Yamaha / 5 PARs, carregue o perfil provisório. Os canais são hipóteses editáveis. Valide cada função na sonda antes de transmitir. Selecione a entrada MG-XU e confira os medidores. Ative a saída USB e arme somente após validar.</p>
-    <h2>1. Projeto</h2><p>Use Arquivo → Novo, Abrir e Salvar para organizar cada espetáculo. O arquivo guarda o patch e as cenas.</p>
-    <h2>Checklist: por que nada acontece?</h2><p>Quase sempre é um destes itens: (1) o controle não está <b>ARMADO</b>; (2) a intensidade está em 0%; (3) a saída física não foi <b>autorizada</b> no painel da interface; (4) nenhum fixture tem cor ou efeito gerando valores; (5) a entrada de áudio errada está selecionada. A autorização e o armamento zeram a cada abertura do aplicativo — é proposital, por segurança.</p>
-    <h2>Interface SL3000 (USB DMX)</h2><p>1. Ligue a SL3000 na USB e na alimentação. 2. Abra o painel Dispositivos e selecione a porta FTDI correspondente. 3. Escolha o perfil SL3000 e salve a associação. 4. No painel USB DMX, clique em Ativar saída e confirme. 5. Arme o controle com intensidade acima de zero. Na fiação DMX: saída DMX da interface → primeiro PAR → daisy-chain nos demais. O LED DMX da interface deve piscar/acender com sinal.</p>
-    <h2>Interface Lumikit PRO 2 RDM (Art-Net)</h2><p>1. Cabo de rede entre o PC e a Lumikit. O PC deve estar em 192.168.0.x (ex.: 192.168.0.10) e a Lumikit responde em 192.168.0.30. 2. Abra http://192.168.0.30 no navegador e confira o modo: "Saída DMX: conector 0" usa o XLR 0 como saída (o XLR 1 é entrada nesse modo) e o universo de saída deve ser 0. 3. No app, abra o painel Art-Net, mantenha o Universo 0 marcado e clique em Ativar saída Art-Net. 4. Arme o controle. O LED Art-Net da Lumikit fica aceso quando recebe sinal. Os PARs nos endereços 1–512 correspondem ao universo 0, exatamente como no SL3000.</p>
-    <h2>Outras interfaces USB DMX genéricas</h2><p>Use o painel Dispositivos: selecione a porta FTDI ou HID do aparelho, informe o perfil (USB DMX genérica, ENTTEC Open DMX, DMXKing, Lumikit etc.) e salve a associação. O protocolo DMX por USB varia por fabricante — confirme o modo de break/mark do modelo antes de confiar na saída. O fluxo de autorização e armamento é o mesmo.</p>
-    <h2>3. Fixtures</h2><p>Em Fixtures → Editar, informe modelo, endereço inicial e quantidade de canais do modo selecionado no aparelho. Adicionar cria um perfil e Duplicar reutiliza os canais com outro endereço. O editor verifica sobreposição.</p>
-    <h2>4. Sonda manual</h2><p>Abra a sonda no painel Fixtures. Selecione o aparelho e um canal relativo, aplique um valor por 3 segundos e observe a luminária. Registre a função percebida. Comece com valores baixos. Canais desconhecidos podem acionar efeitos ou estrobo. Interrompa o teste se houver reação indesejada. Dimmer, obturador e estrobo já identificados são mantidos durante a sondagem. Informe o valor aberto do obturador conforme o manual.</p>
-    <h2>5. Cenas</h2><p>Abra Cenas, crie uma cena, escolha a cor de cada aparelho e salve. Execute a cena e arme o controle com intensidade acima de zero para a saída física.</p>
-    <h2>6. Áudio</h2><p>Em Configurações → Entrada de áudio, selecione a entrada correta do espetáculo — para a Yamaha MG-XU use "Entrada / Linha (2- MG-XU)", não o microfone Realtek. Inicie a sincronização e confira os medidores se moverem. LOW controla vermelho, MID azul e HI violeta. Em Propriedades, o campo "Efeito de áudio" escolhe o efeito de cada aparelho (Bandas, Pulso, Batida, Arco-íris ou Perseguição). Arme a intensidade para enviar as cores aos fixtures mapeados.</p>
-    <h2>7. Composição local</h2><p>Clique em um aparelho na planta e arraste para posicioná-lo. Em Propriedades, ajuste nome, endereço, quantidade de canais e direção. Use Adicionar, Duplicar e Excluir para organizar a planta. Aplique alterações de propriedades e valores DMX pelos respectivos botões. A cor de prévia usa os canais identificados quando a saída é armada. Valores DMX diretos são enviados exatamente como informados quando o controle está armado e a intensidade é maior que zero.</p>
-    <h2>8. Faders</h2><p>O painel Faders (botão "Faders" no topo ou Painéis → Faders) mostra um fader vertical por aparelho, de 0 a 100%. Arrastar o fader ajusta o nível daquele fixture em tempo real, em qualquer modo (manual, valores DMX ou áudio). O nível é salvo no projeto. Clique no nome do aparelho no fader para selecioná-lo na planta. A intensidade global continua sendo o controle mestre de saída.</p>
-    <p>Referências de fluxo de trabalho <a href="https://docs.qlcplus.org/v4/fixture-definition-editor/channels">QLC+</a> e <a href="https://www.freestylersupport.com/wiki/fixture_creator%3Abefore_making_a_fixture">FreeStyler</a>.</p>
+    <h1>Tutorial — Ligth_S0Le.0.1</h1>
+    <p>Guia completo e didático. Leia na ordem na primeira vez; depois use como consulta.</p>
+
+    <h2>0. O que este aplicativo faz</h2>
+    <p>O S0LE é um controlador de iluminação: ele recebe <b>áudio</b> (microfone/mesa de som),
+    <b>cores e valores</b> que você define, e envia <b>dados DMX</b> para os aparelhos de luz
+    através de uma interface física (USB ou Art-Net/rede). Pense nele como uma mesa de luz
+    simplificada: você "pinta" os fixtures na planta e o app converte isso em sinais DMX.</p>
+    <p><b>Regra de ouro de segurança:</b> o app sempre começa <b>desarmado</b> e com a saída
+    <b>desativada</b>. Nada chega aos aparelhos até você autorizar a saída e armar o controle.
+    A <b>Parada segura</b> desarma e zera tudo na hora.</p>
+
+    <h2>1. Os 3 ingredientes de qualquer espetáculo</h2>
+    <ol>
+    <li><b>Patch</b> — a lista de aparelhos (fixtures) com endereço DMX e canais. Diz ao app
+        "o PAR 1 começa no canal DMX 1 e tem 9 canais".</li>
+    <li><b>Fonte de luz</b> — o que gera as cores: cores manuais (cenas/Prévia), valores DMX
+        diretos, ou efeitos de áudio reagindo à música.</li>
+    <li><b>Saída armada</b> — a interface física autorizada + controle armado + intensidade &gt; 0.
+        Sem os três, o app calcula tudo mas envia zeros (segurança).</li>
+    </ol>
+
+    <h2>2. Como programar os parâmetros de cada aparelho (passo a passo coerente)</h2>
+    <p>Siga esta ordem — cada passo depende do anterior:</p>
+    <ol>
+    <li><b>Cadastre o aparelho</b>: Espetáculo → Fixtures e patch → Adicionar (ou use a planta:
+        Propriedades → + Adicionar). Informe <b>nome/modelo</b>, <b>endereço inicial DMX</b> e
+        <b>quantidade de canais</b> do modo do aparelho (confira no manual ou no display dele).</li>
+    <li><b>Identifique os canais</b>: no editor de perfis (Editar perfis e funções / sonda),
+        descubra o que cada canal faz — Dimmer, Vermelho, Verde, Azul, Branco, Estrobo etc.
+        Use a <b>sonda manual</b> com valores baixos e observe o aparelho.</li>
+    <li><b>Posicione na planta</b>: arraste o aparelho na Composição para representar a
+        posição real do show.</li>
+    <li><b>Escolha o efeito de áudio</b> (se quiser reação à música): Propriedades →
+        "Efeito de áudio" → Aplicar propriedades.</li>
+    <li><b>Crie cenas</b> (se quiser cues prontos): Espetáculo → Cenas → nova cena →
+        escolha a cor de cada aparelho → Salvar cena.</li>
+    <li><b>Ajuste os faders</b> (se quiser níveis individuais): painel Faders.</li>
+    <li><b>Ative a saída física</b>: USB DMX ou Art-Net (ver seções 8 e 9).</li>
+    <li><b>Arme e ajuste a intensidade</b>: botão Armar + slider de intensidade.</li>
+    </ol>
+    <p>Erro comum: pular o passo 2 (canais sem função) — o app envia zeros porque não sabe
+    qual canal é cor. Outro erro: esquecer que armar/intensidade zeram a cada abertura.</p>
+
+    <h2>3. Barra superior — cada botão</h2>
+    <ul>
+    <li><b>Dispositivos ○/●</b> — painel de interfaces USB locais: lista portas seriais/USB,
+        associa perfis (SL3000, USB DMX genérica, ENTTEC, DMXKing, Lumikit) a cada aparelho
+        pelo identificador. Serve para "ensinar" o app qual USB é sua interface.</li>
+    <li><b>USB DMX ○/●</b> — ativa/desativa a saída por cabo USB (Open DMX/FTDI). Só envia
+        quando armado.</li>
+    <li><b>Art-Net ○/●</b> — ativa/desativa a saída por rede (Lumikit e compatíveis Art-Net).</li>
+    <li><b>Faders ○/●</b> — abre a faixa de faders de nível por aparelho.</li>
+    <li><b>Painéis ▾</b> — menu com os painéis flutuantes: Áudio, Fixtures, Cenas, Faders.</li>
+    <li><b>Controle ↗</b> — abre o painel flutuante de intensidade/armar (igual ao da base).</li>
+    <li><b>Status</b> — mostra DESARMADO/ARMADO. Armado = o app pode transmitir.</li>
+    </ul>
+    <p>Os painéis flutuantes movem-se arrastando pelo título e fecham no botão ×.
+    O rodapé mostra ao vivo: ÁUDIO (capturando?), ART-NET (ativo?), USB DMX (ativo?).</p>
+
+    <h2>4. Intensidade, Armar e Parada segura</h2>
+    <ul>
+    <li><b>Slider de intensidade</b> — controla o brilho geral de TUDO que é enviado
+        (0–100%). É o "master" do show. Valor 0 = tudo apagado mesmo armado.</li>
+    <li><b>Armar</b> — autoriza o app a transmitir pelos caminhos ativos (USB/Art-Net).
+        Fica disponível uma vez; depois disso o controle está ARMADO até a parada.</li>
+    <li><b>Parada segura</b> — desarma, zera a saída e limpa cores/valores. Use sempre
+        que terminar ou algo parecer errado. É o botão do pânico.</li>
+    </ul>
+
+    <h2>5. Áudio — o que cada coisa faz</h2>
+    <p>Menu Configurações → Entrada de áudio… abre o painel:</p>
+    <ul>
+    <li><b>Combo de entrada</b> — escolhe o que o app "ouve". Prefira a entrada de linha
+        da mesa (ex.: "Entrada / Linha (2- MG-XU)") e não o microfone do Windows.</li>
+    <li><b>Atualizar entradas</b> — refaz a lista de dispositivos de áudio do Windows.</li>
+    <li><b>Iniciar/Parar sincronização local</b> — liga/desliga a captura. Quando ativo,
+        os medidores se movem com o som.</li>
+    <li><b>Medidores LOW/MID/HI</b> — mostram a energia de graves (20–250 Hz), médios
+        (250–2000 Hz) e agudos (2000–12000 Hz). Servem para conferir se o áudio certo
+        está chegando.</li>
+    </ul>
+    <p>Os efeitos de áudio (próxima seção) usam esses três medidores para pintar os fixtures.</p>
+
+    <h2>6. Efeitos de áudio — o que cada um faz</h2>
+    <p>Em Propriedades → "Efeito de áudio", cada aparelho pode ter um efeito próprio.
+    Todos reagem às bandas LOW/MID/HI e só escrevem canais de cor (nunca estrobo).</p>
+    <ul>
+    <li><b>Bandas</b> — o clássico: graves→vermelho, médios→azul, agudos→violeta.
+        Intuitivo para shows com vocais e bateria.</li>
+    <li><b>Pulso</b> — o brilho geral pulsa com a energia total da música, em tom violeta.
+        Bom para baladas suaves.</li>
+    <li><b>Batida</b> — flashes vermelhos no ritmo dos graves (bateria/bumbo).
+        Efeito de "batida" literal.</li>
+    <li><b>Arco-íris</b> — as cores giram continuamente enquanto o brilho segue médios+agudos.
+        Ambiente psicodélico.</li>
+    <li><b>Perseguição</b> — os aparelhos acendem um após o outro em sequência,
+        com intensidade ligada a graves+médios. Efeito de "onda" percorrendo o palco.</li>
+    </ul>
+    <p>Dica: misture efeitos — PARs de fundo em Arco-íris + PARs principais em Batida,
+    por exemplo. A escolha é por aparelho e fica salva no projeto.</p>
+
+    <h2>7. Cenas — o que são e como usar</h2>
+    <p>Uma cena é um "cue" salvo: a cor de cada aparelho + valores DMX diretos opcionais.
+    Menu Espetáculo → Cenas:</p>
+    <ul>
+    <li><b>Nova</b> — limpa para criar do zero.</li>
+    <li><b>Lista</b> — selecione uma cena para ver/editar as cores na tabela.</li>
+    <li><b>Salvar cena</b> — grava a cena com o nome do campo.</li>
+    <li><b>Executar</b> — aplica a cena imediatamente (cores e/ou valores diretos).
+        Executar uma cena desliga temporariamente o "seguir áudio" daquele fixture.</li>
+    <li><b>Excluir</b> — remove a cena.</li>
+    </ul>
+    <p>Use cenas para momentos do show que não dependem de áudio (abertura, blackout
+    cênico, cor fixa de um número).</p>
+
+    <h2>8. Saída USB DMX — SL3000 e interfaces genéricas</h2>
+    <p><b>O que é:</b> cabo USB → conversor DMX (FTDI/Open DMX) → luminárias.
+    O app fala o protocolo "Open DMX" a 250 kbit/s — o mesmo da SL3000.</p>
+    <p><b>Como reconhecer a interface:</b></p>
+    <ul>
+    <li>No painel <b>Dispositivos</b> ela aparece como porta serial/USB (ex.: "USB Serial
+        Port (COM3)", "FT232R"). Interfaces FTDI usam o chip FT232 — o nome do driver
+        costuma conter FTDI, USB Serial ou o modelo (SL3000, ENTTEC, DMXKing).</li>
+    <li>O LED DMX da interface pisca/acende quando há dados sendo enviados.</li>
+    </ul>
+    <p><b>Fluxo:</b> 1) Dispositivos → selecione a porta → perfil → Salvar associação.
+    2) Botão <b>USB DMX</b> → Ativar saída → confirme. 3) Arme o controle.
+    Para desligar: USB DMX → Desativar, ou Parada segura.</p>
+    <p><b>Atenção:</b> nem toda USB genérica fala Open DMX — o protocolo varia por
+    fabricante. Se a interface não responder, confirme o modo break/mark do modelo
+    antes de confiar na saída.</p>
+
+    <h2>9. Saída Art-Net — Lumikit e rede</h2>
+    <p><b>O que é:</b> o app envia pacotes UDP "Art-Net" pela rede Ethernet para a
+    interface (ex.: Lumikit PRO 2 RDM em 192.168.0.30:6454), que converte em DMX.
+    Equivalente ao USB, mas por cabo de rede.</p>
+    <p><b>Como reconhecer/configurar a interface:</b></p>
+    <ul>
+    <li>PC e interface no mesmo range de rede (ex.: PC em 192.168.0.10, Lumikit em
+        192.168.0.30). Acesse http://192.168.0.30 no navegador para configurar.</li>
+    <li>Na Lumikit: modo "Saída DMX: conector 0" usa o <b>XLR 0</b> como saída
+        (XLR 1 é entrada nesse modo). O universo de saída deve ser <b>0</b>.</li>
+    <li>O LED Art-Net da interface fica <b>aceso</b> quando recebe sinal e
+        <b>piscando</b> quando não recebe.</li>
+    </ul>
+    <p><b>Fluxo:</b> painel Art-Net → marque o(s) universo(s) → Ativar saída Art-Net →
+    confirme → arme o controle. O painel mostra "Composição enviada — N canais ativos".
+    <b>Sonda Art-Net (3s)</b> envia um quadro de teste fixo (todos os PARs acesos) —
+    use para isolar problemas sem depender de projeto/cor/áudio.</p>
+    <p>Universo Art-Net = 512 canais DMX. Endereços 1–512 do patch = universo 0.</p>
+
+    <h2>10. Faders — nível por aparelho</h2>
+    <p>Painel Faders (botão no topo): um fader vertical por fixture, 0–100%.
+    Serve para "baixar" um aparelho específico sem mexer nos outros — ex.: um PAR
+    de fundo mais fraco que os principais. Funciona em todos os modos (cores,
+    valores DMX, áudio) e fica salvo no projeto. Clique no nome do aparelho no
+    fader para selecioná-lo na planta.</p>
+
+    <h2>11. Planta e Propriedades — edição visual</h2>
+    <ul>
+    <li><b>Clicar</b> num aparelho seleciona; <b>arrastar</b> reposiciona na planta.</li>
+    <li><b>Nome</b> — identificação livre.</li>
+    <li><b>Endereço DMX</b> — canal inicial do aparelho no universo (1–512).
+        Deve ser conferido no display/manual do aparelho.</li>
+    <li><b>Canais</b> — quantidade de canais do modo selecionado no aparelho.</li>
+    <li><b>Posição X/Y e Direção</b> — só afetam a representação visual (o ângulo
+        do feixe desenhado), não o aparelho físico.</li>
+    <li><b>Efeito de áudio</b> — ver seção 6.</li>
+    <li><b>Cor de prévia / controle</b> — define cor manual do aparelho (desliga o
+        seguir-áudio para ele enquanto a cor estiver ativa).</li>
+    <li><b>Tabela de canais</b> — mostra função e valor DMX de cada canal;
+        "Aplicar valores DMX" envia valores crus (0–255) diretamente.</li>
+    <li><b>Editar perfis e funções</b> — abre o editor completo de patch
+        (adicionar/editar/duplicar/remover fixtures e canais).</li>
+    </ul>
+
+    <h2>12. Checklist: por que nada acontece?</h2>
+    <ol>
+    <li>O status mostra <b>ARMADO</b>? (Se não, clique Armar.)</li>
+    <li>A <b>intensidade</b> está acima de 0%?</li>
+    <li>A saída física foi <b>autivada</b> (USB DMX ou Art-Net) nesta sessão?</li>
+    <li>O rodapé mostra ART-NET ● ou USB DMX ●?</li>
+    <li>Algum fixture tem cor/cena/efeito gerando valores (painel Art-Net mostra
+        "N canais ativos" — se 0, a composição está zerada)?</li>
+    <li>O endpoint de áudio está correto (ex.: "Linha (2- MG-XU)") e capturando?</li>
+    </ol>
+    <p>Lembrete: autorização de saída e armamento <b>zeram a cada abertura</b> do app.</p>
+
+    <h2>13. Projeto — o que é salvo</h2>
+    <p>Arquivo .s0le.json guarda: patch (fixtures, endereços, canais, funções),
+    cenas, posições na planta, efeitos de áudio por fixture, cores/valores atuais
+    (liveColors/liveValues) e níveis dos faders (liveLevels). Ao abrir um projeto,
+    o estado visual volta como foi salvo — mas saída e armamento continuam
+    desativados por segurança.</p>
+
+    <h2>14. Limitações conhecidas</h2>
+    <ul>
+    <li>RDM, MIDI e OSC <b>não estão implementados</b> (o rodapé não os mostra).</li>
+    <li>A prévia da planta é esquemática — não é fotometria nem render 3D.</li>
+    <li>O PAR 4 (d049) responde com os canais 1–6 em 255 e canal 7 em 0 gerando
+        vermelho estável; o canal 7 provoca estrobo/programa. O mapa individual
+        dos canais 1–6 ainda está em investigação.</li>
+    <li>A ordem de canais dos PARs 3–5 segue hipótese até confirmação pela sonda.</li>
+    </ul>
     )HTML");
     auto* close = new QPushButton("Fechar"); layout->addWidget(close);
     connect(close, &QPushButton::clicked, &dialog, &QDialog::accept); dialog.exec();

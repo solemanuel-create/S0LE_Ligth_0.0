@@ -397,3 +397,22 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
    foi validado fisicamente vs. apenas simulado, e problemas conhecidos.
 8. **Validação física ≠ simulação** — declarar explicitamente o que foi confirmado em
    hardware real e o que ainda é hipótese (ex.: ordem de canais do PAR4).
+
+### Tutorial de ajuda e sonda do PAR 4 — 28/12/2026 (tarde)
+
+- **Ajuda → Guia reescrito como tutorial completo** ("Ajuda / tutorial Ligth_S0Le.0.1"):
+  visão geral do app, os 3 ingredientes do espetáculo (patch, fonte de luz, saída armada),
+  **passo a passo coerente para programar os parâmetros de cada aparelho** (cadastrar →
+  identificar canais → posicionar → efeito → cenas → faders → saída → armar), referência
+  de cada botão do topo, intensidade/armar/parada, painel de áudio e os 5 efeitos sonoros
+  explicados, cenas, saídas USB DMX e Art-Net (como reconhecer e configurar cada
+  interface), faders, planta/propriedades, checklist "nada acontece", formato do projeto
+  e limitações conhecidas.
+- **Sonda física do PAR 4 (RL genérico, d049)**: responde no endereço 49–55.
+  - Todos os 7 canais em 255 → todos os LEDs a 100% e estrobo multicolor (modo programa).
+  - **Canais 1–6 em 255 + canal 7 em 0 → vermelho estável** (config confirmada fisicamente).
+  - Canal 7 isolado provoca estrobo/programa — marcado como `Estrobo` (idle 0) no projeto.
+  - A hipótese de mapa do PAR 3 (Dimmer/R/G/B nos canais 1–4) foi **testada e descartada**.
+  - Cena `PAR4 / Vermelho` salva no projeto de exemplo com os valores confirmados.
+  - **Pendente**: identificação individual dos canais 1–6 (qual é dimmer/R/G/B/W) —
+    o vermelho funciona como bloco, mas cores individuais ainda não confirmadas.
