@@ -434,3 +434,11 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
   fechar o painel ou "Parada segura" limpa a sonda com segurança.
 - Substitui o antigo pulso de 3 s escondido no editor de perfis (mantido para USB).
   Guia de ajuda e teste `par_profile` atualizados (canal 7 do PAR 4 = Estrobo).
+
+### Tipografia adaptativa — 28/12/2026 (noite)
+
+- Fonte base em pontos escalada pela altura da tela (referência 768 px, faixa
+  0,9–1,5×) e todos os tamanhos do stylesheet passam pelo mesmo fator — a UI
+  cresce em telas maiores e mantém legibilidade em telas menores, respeitando
+  o DPI do Windows. Tamanhos base levemente aumentados (texto 14 px, destaques
+  28 px, marca 32 px).

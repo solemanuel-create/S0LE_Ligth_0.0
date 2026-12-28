@@ -115,7 +115,16 @@ static QVBoxLayout* floatingLayout(GlassPanel* panel, const QString& name) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    app.setFont(QFont("Courier New", 10));
+    // Escala tipográfica adaptativa: referência 768 px de altura (tela de
+    // referência do projeto), limitada entre 0.9x e 1.5x para manter
+    // legibilidade em telas menores e não explodir em telas grandes.
+    const qreal screenScale = qBound(0.9,
+        QGuiApplication::primaryScreen()
+            ? QGuiApplication::primaryScreen()->availableGeometry().height() / 768.0
+            : 1.0, 1.5);
+    QFont baseFont(QStringLiteral("Courier New"));
+    baseFont.setPointSizeF(10.0 * screenScale);
+    app.setFont(baseFont);
     sole::LightingState state;
     AudioCapture audio;
     WorkspaceWindow window;
@@ -864,21 +873,22 @@ int main(int argc, char** argv) {
     QObject::connect(controlButton, &QPushButton::clicked, &window, [&] {
         if (floating->isVisible()) floating->hide(); else place(floating, controlButton);
     });
-    app.setStyleSheet(R"(
-        QWidget { color: #d8e8f0; font-family: 'Courier New'; font-size: 13px; background: transparent; }
+    const auto uiPx = [&](int v) { return QString::number(qRound(v * screenScale)); };
+    app.setStyleSheet(QStringLiteral(R"(
+        QWidget { color: #d8e8f0; font-family: 'Courier New'; font-size: %5px; background: transparent; }
         QWidget#root { background: #05080d; }
-        QLabel#brand { color: #00e5ff; font-size: 30px; font-weight: 700; letter-spacing: 2px; }
-        QLabel#eyebrow, QLabel#footer { color: #4d6a7d; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-        QLabel#heading { color: #eaf6ff; font-size: 26px; font-weight: 700; letter-spacing: 1px; }
-        QLabel#panelTitle { color: #00e5ff; font-size: 15px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#brand { color: #00e5ff; font-size: %1px; font-weight: 700; letter-spacing: 2px; }
+        QLabel#eyebrow, QLabel#footer { color: #4d6a7d; font-size: %2px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#heading { color: #eaf6ff; font-size: %3px; font-weight: 700; letter-spacing: 1px; }
+        QLabel#panelTitle { color: #00e5ff; font-size: %4px; font-weight: 700; letter-spacing: 1px; }
         QLabel#muted { color: #6d8798; }
-        QLabel#value { color: #00e5ff; font-size: 26px; font-weight: 700; }
+        QLabel#value { color: #00e5ff; font-size: %3px; font-weight: 700; }
         QLabel#status { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 7px 12px; }
         QLabel#status[armed="true"] { color: #3dffc8; border-color: #1f7a5c; }
-        QLabel#faderName { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 4px 2px; font-size: 11px; }
+        QLabel#faderName { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 4px 2px; font-size: %2px; }
         QLabel#faderName:hover { color: #00e5ff; border-color: #1f6a80; }
         QLabel#faderName:pressed { background: #0f2432; }
-        QLabel#faderValue { color: #00e5ff; font-size: 11px; font-weight: 700; }
+        QLabel#faderValue { color: #00e5ff; font-size: %2px; font-weight: 700; }
         QLineEdit, QSpinBox, QComboBox, QTableWidget, QListWidget, QTextBrowser {
             color: #d8e8f0; background: #0a1420; border: 1px solid #14384a;
             selection-background-color: #0e5a70; selection-color: #ffffff;
@@ -919,7 +929,7 @@ int main(int argc, char** argv) {
         QScrollBar::handle:horizontal { background: #14384a; border-radius: 3px; min-width: 24px; }
         QScrollBar::handle:horizontal:hover { background: #1f6a80; }
         QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
-    )");
+    )").arg(uiPx(32), uiPx(12), uiPx(28), uiPx(16), uiPx(14)));
     refresh();
     window.show();
     return app.exec();
