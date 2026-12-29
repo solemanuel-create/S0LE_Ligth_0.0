@@ -25,9 +25,13 @@ struct ShowFixture {
     int x = 500, y = 250, angle = 90;
     std::vector<EffectLayer> effects;
     int combine = FxAdd;
+    float fxGain = 1.0f;
+    unsigned fxTint = 0xFFFFFF;
     int primaryEffect() const { return effects.empty() ? 0 : effects.front().type; }
 };
-inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição", "Degradê", "Grave agudo"};
+inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição",
+    "Degradê", "Grave agudo", "Respiração", "Gradiente", "Strobe rítmico",
+    "Aurora", "Fogo", "Plasma", "Equalizador"};
 struct ShowScene {
     QString name;
     QMap<QString, QColor> colors;
@@ -70,6 +74,8 @@ public:
     QMap<QString, int> faderLevels() const { return faderLevels_; }
     int faderLevel(const QString& id) const { return faderLevels_.value(id, 100); }
     void setFaderLevel(const QString& id, int level);
+    void setFixtureEffects(const QString& id, const std::vector<EffectLayer>& layers,
+                           int combine, float gain, unsigned tint);
 private:
     QWidget* parent_;
     const sole::LightingState& state_;

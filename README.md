@@ -298,3 +298,11 @@ Referências
 - **Grave agudo**: reage apenas à banda LOW com ganho ~3× maior que a Batida (satura em ~8,5% do nível), cor âmbar-avermelhada (`r=v, g=0.4v`). Pensado para wash lights que devem "saltar" nos graves.
 - **Projeto exemplo atualizado**: `par-led-degrad-espectro.s0le.json` agora atribui Degradê aos PARs 1 e 2 e Grave agudo ao PAR 4; PARs 3 e 5 permanecem em "Bandas".
 - **Verificação**: Debug e Release compilados; 5/5 suítes de teste passando nas duas configurações. A resposta sonora real depende de captura WASAPI + áudio tocando — validação física pendente.
+
+### Janela de Efeitos Reativos + motor parametrizado - 30/12/2026
+
+- **Motor de efeitos v2**: cada fixture agora tem uma pilha de até 5 `EffectLayer {type, FxParams}` combinadas por modo (Aditivo/Substitutivo/Máximo), com `fxGain` (fator 0–100%) e `fxTint` (tonalidade) por fixture. JSON grava `effects`+`combine`+`fxGain`+`tint` e mantém `effect` legado para compatibilidade.
+- **7 novos efeitos** (14 no total): Respiração, Gradiente temporal (2 cores, linear/senoidal), Strobe rítmico, Aurora, Fogo, Plasma e Equalizador — todos determinísticos e sem estado, avaliados por `combineEffectLayers` em `audio-effects.cpp`.
+- **Janela flutuante "S0LE_Ligth — Efeitos Reativos"** (Espetáculo → Efeitos reativos… ou Painéis → Efeitos): biblioteca com checkbox Ativo (máx. 5, aviso ao tentar o 6º), parâmetros por efeito (sliders), preview ao vivo com as bandas atuais, seleção de fixtures de destino, combinação/tonalidade/fator na aba Cores e presets nomeados persistidos em QSettings.
+- **Guia de uso**: seção 6 reescrita documentando a janela e os 14 efeitos com parâmetros e exemplos práticos.
+- **Verificação**: Debug e Release compilados; 5/5 suítes de teste passando nas duas configurações; janela aberta e projeto exemplo carregado em smoke test. Varredura/Círculo (pan/tilt) ficam pendentes — exigem papéis de canal Pan/Tilt que ainda não existem no patch.

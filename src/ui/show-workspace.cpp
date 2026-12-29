@@ -67,48 +67,6 @@ QJsonObject encodeColors(const QMap<QString,QColor>& colors) {
 QColor scaled(QColor c, float scale) {
     return QColor(int(c.red()*scale), int(c.green()*scale), int(c.blue()*scale));
 }
-QJsonObject paramsToJson(const FxParams& p) {
-    return {{"gainLow",p.gainLow},{"gainMid",p.gainMid},{"gainHigh",p.gainHigh},
-            {"gain",p.gain},{"sensitivity",p.sensitivity},{"decayMs",p.decayMs},
-            {"speed",p.speed},{"depth",p.depth},{"saturation",p.saturation},
-            {"direction",p.direction},{"bassGain",p.bassGain},
-            {"colorA",p.colorA},{"colorB",p.colorB}};
-}
-float paramNum(const QJsonObject& o, const char* key, float fallback, float lo, float hi) {
-    return qBound(lo, float(o.value(QLatin1String(key)).toDouble(fallback)), hi);
-}
-FxParams paramsFromJson(const QJsonObject& o) {
-    FxParams p;
-    if (o.isEmpty()) return p;
-    p.gainLow = paramNum(o,"gainLow",p.gainLow,0,20); p.gainMid = paramNum(o,"gainMid",p.gainMid,0,20);
-    p.gainHigh = paramNum(o,"gainHigh",p.gainHigh,0,20); p.gain = paramNum(o,"gain",p.gain,0,20);
-    p.sensitivity = paramNum(o,"sensitivity",p.sensitivity,0,10);
-    p.decayMs = paramNum(o,"decayMs",p.decayMs,0,5000);
-    p.speed = paramNum(o,"speed",p.speed,0,8); p.depth = paramNum(o,"depth",p.depth,0,2);
-    p.saturation = paramNum(o,"saturation",p.saturation,0,1);
-    p.direction = o.value("direction").toInt(p.direction) < 0 ? -1 : 1;
-    p.bassGain = paramNum(o,"bassGain",p.bassGain,0,40);
-    p.colorA = o.value("colorA").toInt(p.colorA); p.colorB = o.value("colorB").toInt(p.colorB);
-    return p;
-}
-QJsonArray layersToJson(const std::vector<EffectLayer>& layers) {
-    QJsonArray a;
-    for (const auto& l : layers)
-        a.append(QJsonObject{{"type",l.type},{"params",paramsToJson(l.p)}});
-    return a;
-}
-std::vector<EffectLayer> layersFromJson(const QJsonArray& a) {
-    std::vector<EffectLayer> out;
-    for (const auto& v : a) {
-        if (out.size() >= size_t(kMaxFxLayers)) break;
-        auto o = v.toObject();
-        EffectLayer l;
-        l.type = qBound(0, o["type"].toInt(0), kFxTypeCount - 1);
-        l.p = paramsFromJson(o["params"].toObject());
-        out.push_back(l);
-    }
-    return out;
-}
 }
 
 ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
@@ -190,7 +148,8 @@ void ShowWorkspace::saveProject(bool saveAs) {
         for (const auto& c : f.channels) channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle}});
         fixtures.append(QJsonObject{{"id",f.id},{"name",f.name},{"address",f.address},{"channels",channels},
                                     {"x",f.x},{"y",f.y},{"angle",f.angle},{"effect",f.primaryEffect()},
-                                    {"combine",f.combine},{"effects",layersToJson(f.effects)}});
+                                    {"combine",f.combine},{"effects",fxLayersToJson(f.effects)},
+                                    {"fxGain",f.fxGain},{"tint",QString::number(f.fxTint,16)}});
     }
     for (const auto& s : scenes_) {
         QJsonObject colors;
@@ -319,9 +278,12 @@ void ShowWorkspace::openProject() {
         f.x = qBound(0, o["x"].toInt(500), 1000); f.y = qBound(0, o["y"].toInt(240), 1000);
         f.angle = qBound(0, o["angle"].toInt(90), 359);
         f.combine = qBound(0, o["combine"].toInt(0), 2);
-        f.effects = layersFromJson(o["effects"].toArray());
+        f.effects = fxLayersFromJson(o["effects"].toArray());
         if (f.effects.empty())
             f.effects = {{qBound(0, o["effect"].toInt(0), kFxTypeCount - 1), FxParams{}}};
+        f.fxGain = qBound(0.0f, float(o["fxGain"].toDouble(1.0)), 1.0f);
+        f.fxTint = uint(o["tint"].toString().toUInt(nullptr, 16));
+        if (!f.fxTint) f.fxTint = 0xFFFFFF;
         if (f.id.isEmpty() || ids.contains(f.id) || f.name.isEmpty()) valid = false;
         ids[f.id] = true;
         for (const auto& cv : o["channels"].toArray()) {
@@ -421,6 +383,17 @@ void ShowWorkspace::setFaderLevel(const QString& id, int level) {
     if (level == 100) faderLevels_.remove(id); else faderLevels_[id] = level;
     changed();
 }
+void ShowWorkspace::setFixtureEffects(const QString& id, const std::vector<EffectLayer>& layers,
+                                      int combine, float gain, unsigned tint) {
+    for (auto& f : fixtures_) if (f.id == id) {
+        f.effects = layers;
+        if (f.effects.size() > size_t(kMaxFxLayers)) f.effects.resize(kMaxFxLayers);
+        f.combine = qBound(0, combine, 2);
+        f.fxGain = qBound(0.0f, gain, 1.0f);
+        f.fxTint = tint ? tint : 0xFFFFFF;
+        changed(); return;
+    }
+}
 void ShowWorkspace::blackout() {
     probeFixture_ = -1; probeUntil_ = 0; colors_.clear(); rawOverrides_.clear();
     clearProbe();
@@ -510,6 +483,13 @@ void ShowWorkspace::tickImpl() {
             const int myRank = hasDegrade(fixtures_[i]) ? gradRank++ : 0;
             FxRgb c = combineEffectLayers(fixtures_[i].effects, fixtures_[i].combine, b,
                                           now, i, count, myRank, gradCount);
+            const auto& fx = fixtures_[i];
+            unsigned t = fx.fxTint;
+            float g = fx.fxGain;
+            int tr = int(((t >> 16) & 255) * g / 255.f), tg = int(((t >> 8) & 255) * g / 255.f),
+                tb = int((t & 255) * g / 255.f);
+            c.r = qMin(255, c.r * tr / 255); c.g = qMin(255, c.g * tg / 255);
+            c.b = qMin(255, c.b * tb / 255);
             if (tickDbg) std::fprintf(stderr, "[tick] i=%d id-touch\n", i);
             colors_[fixtures_[i].id] = scaled(QColor(c.r, c.g, c.b), master);
         }
@@ -896,23 +876,51 @@ void ShowWorkspace::guide() {
     </ul>
     <p>Os efeitos de áudio (próxima seção) usam esses três medidores para pintar os fixtures.</p>
 
-    <h2>6. Efeitos de áudio — o que cada um faz</h2>
-    <p>Em Propriedades → "Efeito de áudio", cada aparelho pode ter um efeito próprio.
-    Todos reagem às bandas LOW/MID/HI e só escrevem canais de cor (nunca estrobo).</p>
+    <h2>6. Efeitos reativos — janela e biblioteca</h2>
+    <p>A janela <b>Efeitos Reativos</b> (Espetáculo → Efeitos reativos…, ou Painéis →
+    Efeitos) é o centro de comando da luz reativa: você marca até <b>5 efeitos</b>
+    na biblioteca, ajusta os parâmetros, vê o preview ao vivo com o áudio atual e
+    aplica aos fixtures escolhidos. Tudo fica salvo no projeto.</p>
+    <p><b>Aba Cores:</b> define como as camadas se combinam — Aditivo (somam),
+    Substitutivo (a última prevalece) ou Máximo (maior valor por canal) — além do
+    fator de intensidade (0–100%) e de uma tonalidade aplicada sobre o resultado.</p>
+    <p><b>Os 14 efeitos</b> (todos reagem a LOW/MID/HI; nomes iguais aos do combo
+    "Efeito de áudio" em Propriedades):</p>
     <ul>
     <li><b>Bandas</b> — o clássico: graves→vermelho, médios→azul, agudos→violeta.
-        Intuitivo para shows com vocais e bateria.</li>
-    <li><b>Pulso</b> — o brilho geral pulsa com a energia total da música, em tom violeta.
-        Bom para baladas suaves.</li>
-    <li><b>Batida</b> — flashes vermelhos no ritmo dos graves (bateria/bumbo).
-        Efeito de "batida" literal.</li>
-    <li><b>Arco-íris</b> — as cores giram continuamente enquanto o brilho segue médios+agudos.
-        Ambiente psicodélico.</li>
-    <li><b>Perseguição</b> — os aparelhos acendem um após o outro em sequência,
-        com intensidade ligada a graves+médios. Efeito de "onda" percorrendo o palco.</li>
+        Parâmetros: ganho por banda. Ideal para shows com vocais e bateria.</li>
+    <li><b>Pulso</b> — brilho geral pulsando com a energia total. Parâmetros: ganho,
+        sensibilidade, decaimento. Bom para baladas.</li>
+    <li><b>Batida</b> — flashes vermelhos nos graves. Parâmetros: sensibilidade e
+        ganho. Efeito de "batida" literal em música eletrônica.</li>
+    <li><b>Arco-íris</b> — matizes em ciclo contínuo com brilho em médios+agudos.
+        Parâmetros: velocidade, saturação, sentido.</li>
+    <li><b>Perseguição</b> — os aparelhos acendem em sequência (onda no palco).
+        Parâmetros: velocidade e ganho.</li>
+    <li><b>Degradê</b> — gradiente espacial vermelho→azul claro entre os fixtures
+        que usam o efeito. Parâmetros: ganho, velocidade, sensibilidade.</li>
+    <li><b>Grave agudo</b> — só graves (LOW), ~3× mais sensível que a Batida,
+        cor âmbar. Parâmetros: ganho grave e sensibilidade.</li>
+    <li><b>Respiração</b> — fade lento sincronizado com o nível do áudio.
+        Parâmetros: velocidade, profundidade, ganho.</li>
+    <li><b>Gradiente</b> — transição suave entre duas cores no tempo.
+        Parâmetros: velocidade, modo (linear/senoidal), Cor A e Cor B.</li>
+    <li><b>Strobe rítmico</b> — flash nos graves detectados, cor opcional.
+        Parâmetros: sensibilidade, ganho e cor do flash.</li>
+    <li><b>Aurora</b> — matizes suaves e lentos, baixa saturação.
+        Parâmetros: velocidade e ganho.</li>
+    <li><b>Fogo</b> — chama orgânica com ruído guiada pelo áudio.
+        Parâmetros: velocidade e ganho.</li>
+    <li><b>Plasma</b> — padrão orgânico multioctave em movimento.
+        Parâmetros: velocidade e ganho.</li>
+    <li><b>Equalizador</b> — LOW→Vermelho, MID→Verde, HIGH→Azul direto.
+        Parâmetros: ganho por banda.</li>
     </ul>
-    <p>Dica: misture efeitos — PARs de fundo em Arco-íris + PARs principais em Batida,
-    por exemplo. A escolha é por aparelho e fica salva no projeto.</p>
+    <p><b>Exemplo prático:</b> show de rock — Bandas nos PARs de fundo + Batida nos
+    principais. Balada — Pulso + Respiração. Eletrônico — Strobe rítmico + Perseguição.
+    Cada fixture pode ter até 5 camadas combinadas (Aditivo é o padrão).</p>
+    <p>Dica: a janela lembra os presets salvos ("Salvar como Padrão") para reaplicar
+    combinações inteiras em um clique.</p>
 
     <h2>7. Cenas — o que são e como usar</h2>
     <p>Uma cena é um "cue" salvo: a cor de cada aparelho + valores DMX diretos opcionais.
