@@ -214,7 +214,7 @@ QString ShowWorkspace::addVisual(const QString& source) {
 void ShowWorkspace::removeVisual(const QString& key) {
     auto it = std::find_if(fixtures_.begin(), fixtures_.end(), [&](const auto& f) { return f.id == key; });
     if (it == fixtures_.end()) return;
-    fixtures_.erase(it); colors_.remove(key); rawOverrides_.remove(key);
+    fixtures_.erase(it); colors_.remove(key); rawOverrides_.remove(key); faderLevels_.remove(key);
     for (auto& s : scenes_) { s.colors.remove(key); s.values.remove(key); }
     probeFixture_ = -1; changed();
 }
@@ -365,6 +365,9 @@ sole::DmxFrame ShowWorkspace::frame() const {
     return out;
 }
 void ShowWorkspace::setFaderLevel(const QString& id, int level) {
+    const bool exists = std::any_of(fixtures_.begin(), fixtures_.end(),
+        [&](const auto& f) { return f.id == id; });
+    if (!exists) { faderLevels_.remove(id); return; }
     level = qBound(0, level, 100);
     if (faderLevels_.value(id, 100) == level) return;
     if (level == 100) faderLevels_.remove(id); else faderLevels_[id] = level;
@@ -388,7 +391,8 @@ void ShowWorkspace::tickFault(struct _EXCEPTION_POINTERS* ep) {
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            (LPCWSTR)ctx->Rip, &self);
-        std::fprintf(stderr,
+        char line[384];
+        std::snprintf(line, sizeof(line),
             "[tick] falha 0x%08lx addr=0x%llx rip=0x%llx rva=0x%llx rax=0x%llx rbx=0x%llx rcx=0x%llx rdx=0x%llx rsi=0x%llx rdi=0x%llx rbp=0x%llx rsp=0x%llx\n",
             (unsigned long)rec->ExceptionCode,
             (unsigned long long)(rec->NumberParameters > 1 ? rec->ExceptionInformation[1] : 0),
@@ -398,6 +402,23 @@ void ShowWorkspace::tickFault(struct _EXCEPTION_POINTERS* ep) {
             (unsigned long long)ctx->Rcx, (unsigned long long)ctx->Rdx,
             (unsigned long long)ctx->Rsi, (unsigned long long)ctx->Rdi,
             (unsigned long long)ctx->Rbp, (unsigned long long)ctx->Rsp);
+        std::fputs(line, stderr);
+        // Persistência do fault: sem console (duplo-clique) stderr se perde;
+        // o log em %TEMP% permite diagnosticar a recorrência do crash de live.
+        if (const char* temp = std::getenv("TEMP")) {
+            char path[512];
+            if (std::snprintf(path, sizeof(path), "%s\\sole-tick.log", temp)
+                    < static_cast<int>(sizeof(path))) {
+                if (FILE* log = std::fopen(path, "ab")) {
+                    SYSTEMTIME st{};
+                    GetLocalTime(&st);
+                    std::fprintf(log, "%04u-%02u-%02u %02u:%02u:%02u.%03u %s",
+                        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
+                        st.wSecond, st.wMilliseconds, line);
+                    std::fclose(log);
+                }
+            }
+        }
     }
 }
 void ShowWorkspace::tick() {
@@ -577,7 +598,8 @@ void ShowWorkspace::fixtures() {
         QString key = fixtures_[i].id;
         fixtures_.erase(fixtures_.begin()+i);
         for (auto& s : scenes_) { s.colors.remove(key); s.values.remove(key); }
-        colors_.remove(key); probeFixture_ = -1; changed(); fill();
+        colors_.remove(key); rawOverrides_.remove(key); faderLevels_.remove(key);
+        probeFixture_ = -1; changed(); fill();
     });
     auto* probe = new QPushButton("Sonda manual / identificar canais"); layout->addWidget(probe);
     auto* copy = new QPushButton("Copiar funções de outro perfil"); layout->addWidget(copy);

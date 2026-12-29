@@ -213,7 +213,7 @@ Após validar o mapa, selecione o dispositivo correto no botão USB DMX (ou Disp
 
 - **Sintoma**: `sole_app.exe` fechava com violação de acesso `0xc0000005`.
 - **Diagnóstico (28/12)**: dump analisado com dbghelp — a falha ocorre dentro de `ShowWorkspace::tickImpl()`, no loop do "seguir áudio", sempre no fixture com efeito **Batida** (case 2). O registrador aponta para uma leitura de ponteiro inválido (`0x1a2bc…`, região de heap não comprometida), consistente com um `QString` de fixture corrompido ou dado adjacente sobrescrito. ASan não reproduziu (layout de heap diferente).
-- **Mitigação aplicada**: `tick()` agora executa `tickImpl()` dentro de um guard SEH (`__try/__except`). Na primeira falha, o seguimento de áudio é desligado (`audioFollow_ = false`) e os quadros seguintes usam o caminho estático — o processo **não morre** e a saída física fica em estado seguro. O fault é registrado em `stderr` com registradores completos para análise.
+- **Mitigação aplicada**: `tick()` agora executa `tickImpl()` dentro de um guard SEH (`__try/__except`). Na primeira falha, o seguimento de áudio é desligado (`audioFollow_ = false`) e os quadros seguintes usam o caminho estático — o processo **não morre** e a saída física fica em estado seguro. O fault é registrado em `stderr` e em `%TEMP%\sole-tick.log` (com timestamp e registradores completos) para análise — o log persiste mesmo quando o app é aberto sem console.
 - **Status**: a corrupção de heap original ainda está sob investigação. O fail-safe garante estabilidade em live, mas o efeito de áudio fica desativado até reabrir o projeto ou religar "Seguir áudio" se o defeito se repetir. Suspeitas restantes: escrita fora dos limites em código de UI ou biblioteca Qt durante edição de patch.
 
 ### Faders por aparelho e visual cyberpunk - 28/12/2026
@@ -275,3 +275,11 @@ Referências
 - **Canal "Programa" travado em 0** no controle por cor (cores, cenas e efeitos de áudio) para não ativar o modo programa do aparelho; pode ser acionado por valores DMX diretos ou pela sonda. A nota do editor de canais foi atualizada.
 - **CTest ampliado**: `par_profile_degrad_espectro` e `par_profile_degrad_novo` adicionados, cobrindo os três exemplos validados.
 - **Verificação**: Debug e Release compilados no preset `vs2026`; CTest 7/7 nas duas configurações. A abertura dos exemplos dentro do app (Arquivo → Abrir) e a saída física do PAR 4 ainda requerem validação manual/em hardware — até aqui tudo foi verificado em simulação.
+
+### Robustez do tick e diagnóstico do crash - 29/12/2026
+
+- **Log persistente de fault**: `tickFault` agora também grava em `%TEMP%\sole-tick.log` (timestamp + registradores), cobrindo o caso do app aberto sem console — antes o diagnóstico se perdia em `stderr`. Falhas são raras (≤5 + a cada 200), sem custo no caminho normal.
+- **Correção de leitura fora do vetor**: o seletor de alvo da sonda usava o índice gravado no refresh do combo para indexar `visualFixtures()` sem limite — com o projeto aberto/editado e o painel visível, o índice podia ficar inválido. Agora há checagem de limites.
+- **`faderLevels_` sem órfãos**: `removeVisual` e a remoção no editor de patch não limpavam o nível do fader; `setFaderLevel` agora ignora ids inexistentes e as remoções limpam o mapa.
+- **Causa raiz do crash de heap**: não confirmada — a auditoria estática não encontrou escrita fora de limites no caminho do tick e o código mudou desde o incidente de 28/12. O fail-safe SEH permanece; o novo log permite capturar o fault real na próxima ocorrência.
+- **Verificação**: Debug e Release compilados; CTest 7/7 nas duas configurações. Validação em live pendente.

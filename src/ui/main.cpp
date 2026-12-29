@@ -752,8 +752,11 @@ int main(int argc, char** argv) {
         const bool manual = probeTarget->currentData().toInt() < 0;
         probeManualBox->setVisible(manual);
         if (!manual) {
-            const auto& f = workspace.visualFixtures()[std::size_t(probeTarget->currentData().toInt())];
-            probeAddr->setValue(f.address); probeCount->setValue(int(f.channels.size()));
+            const int fi = probeTarget->currentData().toInt();
+            if (fi >= 0 && fi < int(workspace.visualFixtures().size())) {
+                const auto& f = workspace.visualFixtures()[std::size_t(fi)];
+                probeAddr->setValue(f.address); probeCount->setValue(int(f.channels.size()));
+            }
         }
         rebuildProbeGrid();
     });
