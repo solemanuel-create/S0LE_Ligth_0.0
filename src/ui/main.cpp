@@ -397,11 +397,17 @@ int main(int argc, char** argv) {
     ShowWorkspace workspace(&window, state, [&] { return audio.running(); },
         [&] { return audio.levels(); }, [&] { return audioDevice->currentData().toString(); },
         [&](QString id) {
-            if (audio.running()) stopAudio();
+            const bool wasRunning = audio.running();
+            const QString runningId = audioDevice->currentData().toString();
+            if (wasRunning) stopAudio();
             refreshInputs();
             int i = audioDevice->findData(id);
             if (i >= 0) audioDevice->setCurrentIndex(i);
             else if (!id.isEmpty()) audioStatus->setText("A entrada salva neste projeto está indisponível. Selecione outra.");
+            // Se a entrada efetiva não mudou, retoma a captura automaticamente —
+            // abrir um projeto não pode deixar o modo reativo mudo.
+            if (wasRunning && audioDevice->currentData().toString() == runningId)
+                audioStart->click();
         }, [&](const std::vector<QColor>& colors) { stage->setShowColors(colors); });
     QObject::connect(slButton, &QPushButton::clicked, &window, [&] { workspace.output(); });
     auto* outputStatusTimer = new QTimer(&window);

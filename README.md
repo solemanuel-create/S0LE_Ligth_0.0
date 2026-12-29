@@ -327,3 +327,9 @@ Referências
 - **Causa**: qualquer interacao manual (cor do fixture, cena, valores DMX) desligava `audioFollow_` permanentemente; com audio capturando, as cores reativas deixavam de ser calculadas e a saida ficava preta sem aviso.
 - **Correcao**: com a captura de audio ativa, os efeitos reativos comandam sempre (`audioFollow_` volta a `true` a cada tick). Cores/valores manuais so valem com o audio parado; overrides DMX da sonda continuam tendo precedencia em `frame()`.
 - **Verificacao**: Debug e Release compilados; 7/7 testes nas duas configuracoes.
+
+### Captura de audio sobrevive a troca de projeto - 30/12/2026
+
+- **Problema**: abrir um projeto chamava `selectAudio_`, que parava a captura WASAPI sem reiniciar — o modo reativo ficava mudo ate o usuario clicar "Iniciar sincronizacao" de novo.
+- **Correcao**: se a entrada efetiva apos a troca e a mesma que estava capturando, a sincronizacao e retomada automaticamente. Entrada diferente ou projeto sem audio salvo mantem a captura desligada (estado inicial seguro).
+- **Verificacao**: sole_app compilado em Release e Debug.
