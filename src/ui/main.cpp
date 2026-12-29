@@ -5,7 +5,6 @@
 #include "sole/fixture-plan.hpp"
 #include "show-workspace.hpp"
 #include "composition-view.hpp"
-#include "effects-window.hpp"
 #include <QMenuBar>
 #include <QCloseEvent>
 #include "sole/fixture-output.hpp"
@@ -282,7 +281,7 @@ int main(int argc, char** argv) {
     auto* grid = new QGridLayout;
     grid->setSpacing(8);
     menuLayout->addLayout(grid);
-    const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders", "Sonda", "Efeitos"};
+    const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders", "Sonda"};
     auto place = [&](QWidget* panel, QWidget* anchor) {
         panel->adjustSize();
         auto* screen = QGuiApplication::screenAt(QCursor::pos());
@@ -428,8 +427,6 @@ int main(int argc, char** argv) {
     auto* faderStrip = new FaderStrip(workspace);
     faderLayout->addWidget(faderStrip, 1);
     faderStrip->onSelect = [inspector](QString id) { inspector->select(id); };
-    auto* fxWindow = new EffectsWindow(&window, workspace, [&] { return audio.levels(); });
-    fxWindow->hide();
     QObject::connect(faderButton, &QPushButton::clicked, &window, [&] {
         if (faderPanel->isVisible()) faderPanel->hide();
         else { place(faderPanel, faderButton); faderStrip->refresh(); }
@@ -463,13 +460,6 @@ int main(int argc, char** argv) {
                      [&] { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); });
     QObject::connect(showMenu->addAction("Cenas…"), &QAction::triggered, &window,
                      [&] { workspace.scenes(); });
-    QObject::connect(showMenu->addAction("Efeitos reativos…"), &QAction::triggered, &window,
-                     [&] { place(fxWindow, menuButton); });
-    auto* fxMenu = window.menuBar()->addMenu("Efeitos");
-    QObject::connect(fxMenu->addAction("Efeitos reativos…"), &QAction::triggered, &window,
-                     [&] { place(fxWindow, menuButton); });
-    QObject::connect(fxMenu->addAction("Faders por aparelho…"), &QAction::triggered, &window,
-                     [&] { place(faderPanel, faderButton); faderStrip->refresh(); });
     QObject::connect(showMenu->addAction("Seguir áudio"), &QAction::triggered, &window,
                      [&] { workspace.followAudio(); });
     QObject::connect(showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…"), &QAction::triggered, &window, [&] {
@@ -933,7 +923,6 @@ int main(int argc, char** argv) {
             else if (i == 2) workspace.scenes();
             else if (i == 3) { place(faderPanel, faderButton); faderStrip->refresh(); }
             else if (i == 4) { refreshProbeTargets(); place(probePanel, probeButton); }
-            else place(fxWindow, menuButton);
         });
     }
     auto* floating = new GlassPanel(&window, flags);

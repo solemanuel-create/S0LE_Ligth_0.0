@@ -351,3 +351,8 @@ Referências
 - **Causa**: `LightingState::intensity_` iniciava em 0 e nao persistia. Ao armar, `outputPercent()` retornava 0 e o master dos efeitos zerava todas as cores — a planta desarmada mostrava cores (master=1), mas ao armar tudo apagava. Explica "funciona na parada, para no Armar".
 - **Correcao**: intensidade padrao passa a 80%. O slider continua permitindo 0% manual.
 - **Verificacao**: sole_app compilado em Release e Debug.
+
+### Janela de Efeitos Reativos removida da interface - 30/12/2026
+
+- Por decisao do usuario, o acesso a janela flutuante de efeitos foi removido (menu "Efeitos", item "Efeitos reativos" no Espetaculo e modulo "Efeitos" em Paineis). Os arquivos `effects-window.*` permanecem no codigo para reativacao futura; o motor de camadas e a persistencia JSON seguem ativos — o inspector "Efeito de audio" continua funcionando por fixture.
+- Mantidas as correcoes: intensidade padrao 80%, saida da sonda ao fechar painel, retomada de audio ao abrir projeto, dimmer original.
