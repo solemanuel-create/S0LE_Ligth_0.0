@@ -29,6 +29,8 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QCursor>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSignalBlocker>
@@ -85,26 +87,144 @@ struct WaveformLoadResult {
 };
 class WaveformView final : public QWidget {
 public:
-    explicit WaveformView(QWidget* parent = nullptr) : QWidget(parent) { setMinimumHeight(96); }
+    explicit WaveformView(QWidget* parent = nullptr) : QWidget(parent) {
+        setMinimumHeight(96);
+        setMouseTracking(true);
+    }
     void setPeaks(std::vector<float> peaks) { peaks_ = std::move(peaks); update(); }
+    void setDuration(qint64 durationMs) {
+        durationMs_ = qMax<qint64>(10000, durationMs);
+        for (const qint64 cueTime : cueTimesMs_) durationMs_ = qMax(durationMs_, cueTime);
+        update();
+    }
+    void setTimeline(qint64 durationMs, int bpm, std::vector<qint64> cueTimesMs) {
+        bpm_ = bpm;
+        cueTimesMs_ = std::move(cueTimesMs);
+        setDuration(durationMs);
+    }
+    void setPlayhead(qint64 positionMs) { playheadMs_ = qMax<qint64>(0, positionMs); update(); }
+    void setCueEditingEnabled(bool enabled) { cueEditingEnabled_ = enabled; }
+    void setCueMoveHandler(std::function<qint64(std::size_t, qint64, bool)> handler) {
+        cueMoveHandler_ = std::move(handler);
+    }
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.fillRect(rect(), QColor("#071018"));
-        const int center = height() / 2;
+        const QRect area = rect().adjusted(4, 4, -4, -4);
+        if (area.width() <= 0 || area.height() <= 0) return;
+        const int center = area.center().y();
+        const auto timeToX = [&](qint64 timeMs) {
+            const double fraction = double(qBound<qint64>(0, timeMs, durationMs_)) / double(durationMs_);
+            return area.left() + qRound(fraction * area.width());
+        };
+
+        if (bpm_ > 0) {
+            const double beatMs = 60000.0 / bpm_;
+            const double beatPixels = beatMs * area.width() / double(durationMs_);
+            const int beatStride = qMax(1, int(std::ceil(12.0 / qMax(0.01, beatPixels))));
+            const qint64 beatCount = qint64(std::ceil(durationMs_ / beatMs));
+            painter.setFont(QFont(font().family(), qMax(7, font().pointSize() - 2)));
+            for (qint64 beat = 0; beat <= beatCount; beat += beatStride) {
+                const int x = timeToX(qint64(beat * beatMs));
+                const bool bar = (beat % 4) == 0;
+                painter.setPen(QColor(0, 229, 255, bar ? 72 : 30));
+                painter.drawLine(x, area.top(), x, area.bottom());
+            }
+        }
+
         painter.setPen(QColor("#25404c"));
-        painter.drawLine(0, center, width(), center);
-        if (peaks_.empty()) return;
-        painter.setPen(QColor("#00d9ff"));
-        for (int x = 0; x < width(); ++x) {
-            const auto index = (std::min<std::size_t>)(peaks_.size() - 1,
-                std::size_t(x) * peaks_.size() / (std::max)(1, width()));
-            const int amplitude = int(peaks_[index] * (std::max)(1, center - 3));
-            painter.drawLine(x, center - amplitude, x, center + amplitude);
+        painter.drawLine(area.left(), center, area.right(), center);
+        if (!peaks_.empty()) {
+            painter.setPen(QColor("#00d9ff"));
+            for (int x = 0; x < area.width(); ++x) {
+                const auto index = (std::min<std::size_t>)(peaks_.size() - 1,
+                    std::size_t(x) * peaks_.size() / (std::max)(1, area.width()));
+                const int amplitude = int(peaks_[index] * (std::max)(1, area.height() / 2 - 3));
+                painter.drawLine(area.left() + x, center - amplitude, area.left() + x, center + amplitude);
+            }
+        }
+
+        painter.setPen(QPen(QColor("#ff62d2"), 2));
+        for (std::size_t i = 0; i < cueTimesMs_.size(); ++i) {
+            const qint64 cueTime = cueTimesMs_[i];
+            if (cueTime < 0 || cueTime > durationMs_) continue;
+            const int x = timeToX(cueTime);
+            painter.drawLine(x, area.top(), x, area.bottom());
+            painter.setBrush(QColor("#ff62d2"));
+            painter.drawEllipse(QPoint(x, area.top() + 4), 4, 4);
+        }
+        const int playheadX = timeToX(playheadMs_);
+        painter.setPen(QPen(QColor("#ffffff"), 2));
+        painter.drawLine(playheadX, area.top(), playheadX, area.bottom());
+    }
+    void mousePressEvent(QMouseEvent* event) override {
+        if (!cueEditingEnabled_ || event->button() != Qt::LeftButton) return;
+        const int x = event->position().toPoint().x();
+        dragCueIndex_ = hitCue(x);
+        if (dragCueIndex_ >= 0) {
+            setCursor(Qt::ClosedHandCursor);
+            event->accept();
         }
     }
+    void mouseMoveEvent(QMouseEvent* event) override {
+        if (dragCueIndex_ < 0) {
+            setCursor(cueEditingEnabled_ && hitCue(event->position().toPoint().x()) >= 0
+                ? Qt::OpenHandCursor : Qt::ArrowCursor);
+            return;
+        }
+        const qint64 timestamp = timestampAt(event->position().toPoint().x());
+        if (std::size_t(dragCueIndex_) < cueTimesMs_.size())
+            cueTimesMs_[std::size_t(dragCueIndex_)] = timestamp;
+        if (cueMoveHandler_)
+            cueTimesMs_[std::size_t(dragCueIndex_)] = cueMoveHandler_(std::size_t(dragCueIndex_), timestamp, false);
+        update();
+        event->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent* event) override {
+        if (event->button() != Qt::LeftButton || dragCueIndex_ < 0) return;
+        const std::size_t index = std::size_t(dragCueIndex_);
+        const qint64 timestamp = timestampAt(event->position().toPoint().x());
+        if (index < cueTimesMs_.size()) cueTimesMs_[index] = timestamp;
+        if (cueMoveHandler_ && index < cueTimesMs_.size())
+            cueMoveHandler_(index, timestamp, true);
+        dragCueIndex_ = -1;
+        setCursor(Qt::ArrowCursor);
+        event->accept();
+    }
 private:
+    QRect drawingArea() const { return rect().adjusted(4, 4, -4, -4); }
+    int timeToX(qint64 timeMs) const {
+        const QRect area = drawingArea();
+        const double fraction = double(qBound<qint64>(0, timeMs, durationMs_)) / double(durationMs_);
+        return area.left() + qRound(fraction * area.width());
+    }
+    qint64 timestampAt(int x) const {
+        const QRect area = drawingArea();
+        if (area.width() <= 0) return 0;
+        const double fraction = double(qBound(area.left(), x, area.right()) - area.left()) / area.width();
+        return qBound<qint64>(0, qRound64(fraction * durationMs_), qint64(3600000));
+    }
+    int hitCue(int x) const {
+        int closest = -1;
+        int closestDistance = 9;
+        for (std::size_t i = 0; i < cueTimesMs_.size(); ++i) {
+            const int distance = qAbs(timeToX(cueTimesMs_[i]) - x);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closest = int(i);
+            }
+        }
+        return closest;
+    }
     std::vector<float> peaks_;
+    std::vector<qint64> cueTimesMs_;
+    std::function<qint64(std::size_t, qint64, bool)> cueMoveHandler_;
+    qint64 durationMs_ = 10000;
+    qint64 playheadMs_ = 0;
+    int bpm_ = 120;
+    int dragCueIndex_ = -1;
+    bool cueEditingEnabled_ = true;
 };
 QString id() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QPushButton* button(QHBoxLayout* row, const QString& text) {
@@ -251,7 +371,9 @@ void ShowWorkspace::saveProject(bool saveAs) {
     QJsonArray fixtures, scenes;
     for (const auto& f : fixtures_) {
         QJsonArray channels;
-        for (const auto& c : f.channels) channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle}});
+        for (const auto& c : f.channels)
+            channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle},
+                                        {"audioSource", int(c.audioSource)}});
         fixtures.append(QJsonObject{{"id",f.id},{"name",f.name},{"address",f.address},{"channels",channels},
                                     {"x",f.x},{"y",f.y},{"angle",f.angle},{"effect",f.primaryEffect()},
                                     {"combine",f.combine},{"effects",fxLayersToJson(f.effects)},
@@ -276,7 +398,7 @@ void ShowWorkspace::saveProject(bool saveAs) {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
-                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"timeline",timeline},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
+                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"timeline",timeline},{"provisionalDemo",provisionalDemo_},{"audioFollow",audioFollow_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
         || !file.commit()) {
         QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto."); return;
     }
@@ -387,11 +509,26 @@ void ShowWorkspace::setVisualColor(const QString& key, QColor color) {
     if (!color.isValid()) return;
     audioFollow_ = false; rawOverrides_.remove(key); colors_[key] = color; changed();
 }
+void ShowWorkspace::followAudio() {
+    const bool hadManualState = !rawOverrides_.isEmpty() || !colors_.isEmpty();
+    const bool wasFollowing = audioFollow_;
+    audioFollow_ = true;
+    rawOverrides_.clear();
+    colors_.clear();
+    if (!wasFollowing || hadManualState) changed();
+}
+void ShowWorkspace::setAudioFollow(bool enabled) {
+    if (enabled) { followAudio(); return; }
+    if (!audioFollow_) return;
+    audioFollow_ = false;
+    changed();
+}
 std::vector<int> ShowWorkspace::rawValues(const QString& key) const {
     if (rawOverrides_.contains(key)) return rawOverrides_.value(key);
     for (const auto& f : fixtures_) if (f.id == key) {
         auto color = visualColor(key);
         std::vector<int> v(f.channels.size());
+        const auto bandLevels = audioRunning_() ? levels_() : sole::BandLevels{};
         for (int i = 0; i < int(f.channels.size()); ++i) {
             const auto& c = f.channels[i];
             if (c.role == red) v[i] = color.red();
@@ -399,6 +536,8 @@ std::vector<int> ShowWorkspace::rawValues(const QString& key) const {
             else if (c.role == blue) v[i] = color.blue();
             else if (c.role == dimmer) v[i] = color.isValid() && color != QColor(0,0,0) ? 255 : 0;
             else if (c.role == shutter || c.role == strobo || c.role == other) v[i] = c.idle;
+            if (c.audioSource != sole::AudioBandSource::Effect)
+                v[i] = sole::audioBandDmxValue(c.audioSource, bandLevels);
         }
         return v;
     }
@@ -448,7 +587,10 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
         for (const auto& cv : o["channels"].toArray()) {
             auto c = cv.toObject(); QString role = c["role"].toString(unknown);
             if (!roles.contains(role)) valid = false;
-            f.channels.push_back({role, qBound(0, c["idle"].toInt(), 255)});
+            const int audioSource = c["audioSource"].toInt(0);
+            const auto source = audioSource >= 0 && audioSource <= 4
+                ? sole::AudioBandSource(audioSource) : sole::AudioBandSource::Effect;
+            f.channels.push_back({role, qBound(0, c["idle"].toInt(), 255), source});
         }
         fixtures.push_back(f);
     }
@@ -485,7 +627,13 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
         QColor c(it.value().toString()); if (c.isValid() && ids.contains(it.key())) colors_[it.key()]=c;
     }
     rawOverrides_=decodeValues(root["liveValues"].toObject());
-    audioFollow_=colors_.isEmpty() && rawOverrides_.isEmpty();
+    audioFollow_ = root.contains("audioFollow")
+        ? root["audioFollow"].toBool(true)
+        : colors_.isEmpty() && rawOverrides_.isEmpty();
+    if (audioFollow_) {
+        colors_.clear();
+        rawOverrides_.clear();
+    }
     faderLevels_.clear();
     auto liveLevels=root["liveLevels"].toObject();
     for (auto it=liveLevels.begin();it!=liveLevels.end();++it)
@@ -506,18 +654,38 @@ sole::DmxFrame ShowWorkspace::frame() const {
     if (probeActive_) return probeFrame_;
     sole::DmxFrame out{};
     if (!validPatch()) return out;
+    const bool hasDirectAudio = audioFollow_ && std::any_of(fixtures_.begin(), fixtures_.end(), [](const auto& fixture) {
+        return std::any_of(fixture.channels.begin(), fixture.channels.end(), [](const auto& channel) {
+            return channel.audioSource != sole::AudioBandSource::Effect;
+        });
+    });
+    const bool audioActive = hasDirectAudio && audioRunning_();
+    const auto bandLevels = audioActive ? levels_() : sole::BandLevels{};
+    const float audioMaster = state_.armed() ? state_.outputPercent() / 100.0f : 1.0f;
     for (int i = 0; i < int(fixtures_.size()); ++i) {
         const auto& f = fixtures_[i];
         const float levelScale = faderLevels_.value(f.id, 100) / 100.0f;
+        const bool fixtureHasDirectAudio = audioFollow_ && std::any_of(f.channels.begin(), f.channels.end(), [](const auto& channel) {
+            return channel.audioSource != sole::AudioBandSource::Effect;
+        });
         if (probeFixture_ < 0) {
             const auto overrideIt = rawOverrides_.constFind(f.id);
-            if (overrideIt != rawOverrides_.constEnd() && state_.outputPercent() > 0) {
-                const auto& values = overrideIt.value();
-                for (int c = 0; c < int(f.channels.size()) && c < int(values.size()); ++c)
-                    out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(
-                        qBound(0, int(values[c] * levelScale), 255));
+            if (overrideIt != rawOverrides_.constEnd()) {
+                if (state_.outputPercent() > 0) {
+                    const auto& values = overrideIt.value();
+                    for (int c = 0; c < int(f.channels.size()) && c < int(values.size()); ++c) {
+                        const auto& channel = f.channels[std::size_t(c)];
+                        int value = values[c];
+                        if (audioFollow_ && channel.audioSource != sole::AudioBandSource::Effect) {
+                            value = audioActive ? sole::audioBandDmxValue(channel.audioSource, bandLevels) : 0;
+                            value = int(value * audioMaster);
+                        }
+                        out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(
+                            qBound(0, int(value * levelScale), 255));
+                    }
+                }
+                continue;
             }
-            if (overrideIt != rawOverrides_.constEnd()) continue;
         }
         QColor color = scaled(colors_.value(f.id, QColor(0,0,0)), levelScale);
         if (!audioFollow_ && probeFixture_ < 0) color = scaled(color, state_.outputPercent()/100.0f);
@@ -533,13 +701,17 @@ sole::DmxFrame ShowWorkspace::frame() const {
                 if (!provisionalDemo_ && (ch.role == shutter || ch.role == strobo)) value = ch.idle;
                 if (c == probeChannel_) value = probeValue_;
             } else {
-                if (!mapped(f)) continue;
+                if (!mapped(f) && !fixtureHasDirectAudio) continue;
                 if (ch.role == red) value = color.red() - w;
                 else if (ch.role == green) value = color.green() - w;
                 else if (ch.role == blue) value = color.blue() - w;
                 else if (ch.role == white) value = w;
                 else if (ch.role == dimmer) value = lit ? 255 : 0;
                 else if ((ch.role == shutter || ch.role == strobo || ch.role == other) && lit) value = ch.idle;
+                if (audioFollow_ && ch.audioSource != sole::AudioBandSource::Effect) {
+                    value = audioActive ? sole::audioBandDmxValue(ch.audioSource, bandLevels) : 0;
+                    value = qBound(0, int(value * levelScale * audioMaster), 255);
+                }
             }
             out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(value);
         }
@@ -564,6 +736,18 @@ void ShowWorkspace::setFixtureEffects(const QString& id, const std::vector<Effec
         f.fxGain = qBound(0.0f, gain, 1.0f);
         f.fxTint = tint ? tint : 0xFFFFFF;
         changed(); return;
+    }
+}
+void ShowWorkspace::setChannelAudioSource(const QString& id, std::size_t channel,
+                                          sole::AudioBandSource source) {
+    if (int(source) < int(sole::AudioBandSource::Effect) || int(source) > int(sole::AudioBandSource::Mix))
+        return;
+    for (auto& fixture : fixtures_) {
+        if (fixture.id != id || channel >= fixture.channels.size()) continue;
+        if (fixture.channels[channel].audioSource == source) return;
+        fixture.channels[channel].audioSource = source;
+        changed();
+        return;
     }
 }
 void ShowWorkspace::shutdown() {
@@ -636,10 +820,7 @@ void ShowWorkspace::tickImpl() {
         probeFixture_ = -1; dmx_.frame({});
     }
     if (probeFixture_ < 0 && audioFollow_ && !audioRunning_()) colors_.clear();
-    if (probeFixture_ < 0 && audioRunning_()) {
-        // O áudio é a fonte: com captura ativa, os efeitos reativos comandam
-        // sempre — cliques manuais anteriores não podem deixar a saída muda.
-        audioFollow_ = true;
+    if (probeFixture_ < 0 && audioFollow_ && audioRunning_()) {
         auto b = levels_();
         colors_.clear();
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
@@ -726,7 +907,8 @@ void ShowWorkspace::fixtures() {
         form->addRow("Endereço inicial", address);
         auto* count = new QSpinBox; count->setRange(1, 512); count->setValue(int(f.channels.size()));
         form->addRow("Modo / canais", count);
-        auto* table = new QTableWidget(0, 3); table->setHorizontalHeaderLabels({"Canal", "Função", "Valor aberto"});
+        auto* table = new QTableWidget(0, 4);
+        table->setHorizontalHeaderLabels({"Canal", "Função", "Reação", "Valor aberto"});
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         body->addWidget(table);
         std::vector<ShowChannel> channels = f.channels;
@@ -738,9 +920,16 @@ void ShowWorkspace::fixtures() {
                 n->setFlags(n->flags() & ~Qt::ItemIsEditable); table->setItem(i, 0, n);
                 auto* role = new QComboBox; role->addItems(roles); role->setCurrentText(channels[i].role);
                 table->setCellWidget(i, 1, role);
+                auto* reaction = new QComboBox;
+                reaction->addItems({"Efeito do fixture", "LOW", "MID", "HI", "Mix LOW/MID/HI"});
+                reaction->setCurrentIndex(int(channels[i].audioSource));
+                reaction->setToolTip("Efeito do fixture mantém o comportamento atual. LOW/MID/HI/Mix levam a banda diretamente a este canal DMX.");
+                table->setCellWidget(i, 2, reaction);
                 auto* idle = new QSpinBox; idle->setRange(0, 255); idle->setValue(channels[i].idle);
-                table->setCellWidget(i, 2, idle);
+                table->setCellWidget(i, 3, idle);
                 QObject::connect(role, &QComboBox::currentTextChanged, &editor, [&, i](const QString& r) { channels[i].role = r; });
+                QObject::connect(reaction, &QComboBox::currentIndexChanged, &editor,
+                    [&, i](int source) { channels[i].audioSource = sole::AudioBandSource(source); });
                 QObject::connect(idle, &QSpinBox::valueChanged, &editor, [&, i](int v) { channels[i].idle = v; });
             }
         };
@@ -849,7 +1038,10 @@ void ShowWorkspace::fixtures() {
             QJsonObject channel = value.toObject();
             QString role = channel["role"].toString(unknown);
             if (!roles.contains(role)) role = unknown;
-            channels.push_back({role, qBound(0, channel["idle"].toInt(0), 255)});
+            const int audioSource = channel["audioSource"].toInt(0);
+            const auto source = audioSource >= 0 && audioSource <= 4
+                ? sole::AudioBandSource(audioSource) : sole::AudioBandSource::Effect;
+            channels.push_back({role, qBound(0, channel["idle"].toInt(0), 255), source});
         }
         ShowFixture f{id(), root["name"].toString("Perfil importado"), 1, channels};
         for (; f.address + int(f.channels.size()) - 1 <= 512; ++f.address) {
@@ -872,7 +1064,8 @@ void ShowWorkspace::fixtures() {
         if (!path.endsWith(".json", Qt::CaseInsensitive)) path += ".json";
         QJsonArray channels;
         for (const auto& c : fixtures_[i].channels)
-            channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle}});
+            channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle},
+                                        {"audioSource", int(c.audioSource)}});
         QJsonObject root{{"format","S0LE fixture profile"},{"version",1},{"name",fixtures_[i].name},{"channels",channels}};
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
@@ -1040,9 +1233,15 @@ void ShowWorkspace::timeline() {
     auto* waveformStatus = new QLabel;
     waveformStatus->setWordWrap(true);
     layout->addWidget(waveform);
+    auto* waveformLegend = new QLabel("Ciano: beats  •  Magenta: cues (arraste para mover)  •  Branco: posição");
+    waveformLegend->setWordWrap(true);
+    layout->addWidget(waveformLegend);
     layout->addWidget(waveformStatus);
-    auto showWaveform = [waveform, waveformStatus, &dialog, audioFile](const QString& path) {
+    qint64 audioDurationMs = 0;
+    auto showWaveform = [waveform, waveformStatus, &dialog, audioFile, &audioDurationMs](const QString& path) {
         waveform->setPeaks({});
+        audioDurationMs = 0;
+        waveform->setDuration(10000);
         if (path.isEmpty()) {
             waveformStatus->setText("Nenhum áudio selecionado. Play executa apenas os cues.");
             return;
@@ -1058,7 +1257,7 @@ void ShowWorkspace::timeline() {
         waveformStatus->setText("Analisando waveform WAV…");
         auto* watcher = new QFutureWatcher<WaveformLoadResult>(&dialog);
         QObject::connect(watcher, &QFutureWatcher<WaveformLoadResult>::finished, &dialog,
-            [watcher, waveform, waveformStatus, audioFile] {
+            [watcher, waveform, waveformStatus, audioFile, &audioDurationMs] {
                 const auto result = watcher->result();
                 watcher->deleteLater();
                 if (audioFile->text() != result.path) return;
@@ -1066,7 +1265,9 @@ void ShowWorkspace::timeline() {
                     waveformStatus->setText("Não foi possível gerar waveform: " + QString::fromStdString(result.error));
                     return;
                 }
+                audioDurationMs = result.waveform.durationMs;
                 waveform->setPeaks(result.waveform.peaks);
+                waveform->setDuration(qMax<qint64>(10000, audioDurationMs));
                 waveformStatus->setText(QString("WAV • %1 Hz • %2:%3 • Play usa a saída padrão; sincroniza cues, não a análise WASAPI")
                     .arg(result.waveform.sampleRate)
                     .arg(result.waveform.durationMs / 60000)
@@ -1113,6 +1314,13 @@ void ShowWorkspace::timeline() {
         std::sort(cues_.begin(), cues_.end(), [](const ShowCue& a, const ShowCue& b) {
             return a.timestampMs < b.timestampMs;
         });
+        std::vector<qint64> cueTimes;
+        qint64 cueEndMs = 0;
+        for (const auto& cue : cues_) {
+            cueTimes.push_back(cue.timestampMs);
+            cueEndMs = qMax(cueEndMs, cue.timestampMs + cue.durationMs);
+        }
+        waveform->setTimeline(qMax<qint64>(10000, qMax(audioDurationMs, cueEndMs)), bpm->value(), std::move(cueTimes));
         table->setRowCount(int(cues_.size()));
         for (int i = 0; i < int(cues_.size()); ++i) {
             const auto& cue = cues_[i];
@@ -1132,6 +1340,24 @@ void ShowWorkspace::timeline() {
     auto* remove = new QPushButton("Excluir cue");
     row->addWidget(add); row->addWidget(edit); row->addWidget(remove);
     layout->addLayout(row);
+
+    waveform->setCueMoveHandler([&](std::size_t index, qint64 timestampMs, bool finished) {
+        if (index >= cues_.size()) return qint64(0);
+        qint64 snapped = timestampMs;
+        if (snapToBeat->isChecked())
+            snapped = sole::snapCueTimestampMs(std::uint32_t(timestampMs), bpm->value());
+        cues_[index].timestampMs = snapped;
+        if (finished) {
+            const QString cueName = cues_[index].name;
+            const bool snappedToBeat = snapToBeat->isChecked();
+            changed();
+            fill();
+            waveformStatus->setText(QString("Cue %1 reposicionado em %2 ms%3.")
+                .arg(cueName).arg(snapped)
+                .arg(snappedToBeat ? " com snap ao beat" : ""));
+        }
+        return snapped;
+    });
 
     auto editCue = [&](ShowCue cue) {
         QDialog editor(&dialog);
@@ -1179,7 +1405,13 @@ void ShowWorkspace::timeline() {
         changed();
     });
     QObject::connect(bpm, &QSpinBox::valueChanged, &dialog, [&](int value) {
-        timelineBpm_ = value; changed();
+        timelineBpm_ = value;
+        std::vector<qint64> cueTimes;
+        for (const auto& cue : cues_) cueTimes.push_back(cue.timestampMs);
+        qint64 cueEndMs = 0;
+        for (const auto& cue : cues_) cueEndMs = qMax(cueEndMs, cue.timestampMs + cue.durationMs);
+        waveform->setTimeline(qMax<qint64>(10000, qMax(audioDurationMs, cueEndMs)), value, std::move(cueTimes));
+        changed();
     });
     QObject::connect(snapToBeat, &QCheckBox::toggled, &dialog, [&](bool enabled) {
         timelineSnapToBeat_ = enabled; changed();
@@ -1230,6 +1462,8 @@ void ShowWorkspace::timeline() {
         importAudio->setEnabled(enabled);
         add->setEnabled(enabled); edit->setEnabled(enabled); remove->setEnabled(enabled);
         bpm->setEnabled(enabled); tapTempo->setEnabled(enabled); snapToBeat->setEnabled(enabled);
+        waveform->setCueEditingEnabled(enabled);
+        waveform->setCursor(Qt::ArrowCursor);
     };
     auto stopTimeline = [&] {
         timelineTimer.stop();
@@ -1239,6 +1473,7 @@ void ShowWorkspace::timeline() {
         followAudio();
         setEditingEnabled(true);
         playbackPosition->setText("Parado");
+        waveform->setPlayhead(0);
         pause->setEnabled(true); stop->setEnabled(false);
     };
 
@@ -1302,6 +1537,7 @@ void ShowWorkspace::timeline() {
         const QString playbackState = playbackMode
             ? (playbackStatus == WasapiPlayback::Status::Paused ? "Pausado" : "Reproduzindo WAV")
             : (paused ? "Pausado" : "Reproduzindo cues");
+        waveform->setPlayhead(now);
         playbackPosition->setText(QString("%1:%2.%3 • %4")
             .arg(now / 60000)
             .arg((now / 1000) % 60, 2, 10, QLatin1Char('0'))
@@ -1530,8 +1766,7 @@ void ShowWorkspace::guide() {
     <li><b>Nova</b> — limpa para criar do zero.</li>
     <li><b>Lista</b> — selecione uma cena para ver/editar as cores na tabela.</li>
     <li><b>Salvar cena</b> — grava a cena com o nome do campo.</li>
-    <li><b>Executar</b> — aplica a cena imediatamente (cores e/ou valores diretos).
-        Executar uma cena desliga temporariamente o "seguir áudio" daquele fixture.</li>
+    <li><b>Executar</b> — aplica a cena imediatamente (cores e/ou valores diretos) e pausa globalmente o seguimento de áudio. Use Espetáculo → Seguir áudio para retomar os efeitos reativos.</li>
     <li><b>Excluir</b> — remove a cena.</li>
     </ul>
     <p>Use cenas para momentos do show que não dependem de áudio (abertura, blackout
@@ -1619,9 +1854,12 @@ void ShowWorkspace::guide() {
 
     <h2>14. Timeline e reprodução WAV</h2>
     <p>Abra Espetáculo → Timeline / Cues, escolha um WAV PCM ou float mono/estéreo
-    compatível e pressione Play. A saída WASAPI padrão reproduz o arquivo e a posição
-    do áudio sincroniza os cues; Pause e Stop também controlam o arquivo. MP3 ainda é
-    apenas uma referência e não toca. A reprodução do arquivo não alimenta a análise
+    compatível e pressione Play. A waveform mostra beats estimados pelo BPM configurado
+    (ciano), timestamps dos cues (magenta, arrastáveis quando parado) e o cursor de
+    reprodução (branco). Com Snap ao beat ligado, o arraste acompanha o beat mais próximo.
+    A grade é uma referência matemática de tempo, não uma detecção de batidas do áudio.
+    A saída WASAPI padrão reproduz o arquivo e a posição do áudio sincroniza os cues; Pause e
+    Stop também controlam o arquivo. MP3 ainda é apenas uma referência e não toca. A reprodução do arquivo não alimenta a análise
     LOW/MID/HI da captura WASAPI, que continua sendo um fluxo separado. Se a saída não
     iniciar, confira o endpoint padrão do Windows e o formato do WAV; o status mostra
     o HRESULT ou a causa comunicada. Isso não arma a saída DMX.</p>

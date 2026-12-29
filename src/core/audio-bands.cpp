@@ -5,6 +5,18 @@
 #include <numbers>
 
 namespace sole {
+int audioBandDmxValue(AudioBandSource source, const BandLevels& levels) noexcept {
+    float value = 0.0f;
+    switch (source) {
+    case AudioBandSource::Low: value = levels.low; break;
+    case AudioBandSource::Mid: value = levels.mid; break;
+    case AudioBandSource::High: value = levels.high; break;
+    case AudioBandSource::Mix: value = (levels.low + levels.mid + levels.high) / 3.0f; break;
+    case AudioBandSource::Effect: return 0;
+    }
+    if (!std::isfinite(value)) return 0;
+    return int(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+}
 void AudioBands::reset() noexcept { count_ = 0; levels_ = {}; }
 BandLevels AudioBands::process(std::span<const float> samples, unsigned rate) {
     constexpr double pi = std::numbers::pi;

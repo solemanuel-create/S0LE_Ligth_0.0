@@ -184,12 +184,13 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     apply_=new QPushButton("Aplicar propriedades"); layout->addWidget(apply_);
     color_=new QPushButton("Cor de prévia / controle"); layout->addWidget(color_);
     auto* profile=new QPushButton("Editar perfis e funções"); layout->addWidget(profile);
-    channels_=new QTableWidget(0,3); channels_->setHorizontalHeaderLabels({"Canal","Função","Valor"});
+    channels_=new QTableWidget(0,4); channels_->setHorizontalHeaderLabels({"Canal","Função","Reação","Valor"});
     channels_->verticalHeader()->hide();
     channels_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
-    channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
-    channels_->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Fixed);
-    channels_->setColumnWidth(2,78); layout->addWidget(channels_,1);
+    channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+    channels_->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Stretch);
+    channels_->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Fixed);
+    channels_->setColumnWidth(3,78); layout->addWidget(channels_,1);
     raw_=new QPushButton("Aplicar valores DMX"); layout->addWidget(raw_);
     status_=new QLabel("Selecione um aparelho na planta."); status_->setWordWrap(true); layout->addWidget(status_);
     auto* scroll = new QScrollArea(this);
@@ -236,9 +237,13 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     connect(apply_,&QPushButton::clicked,this,[this] {
         if (!current()) return;
         auto f=*current(); f.name=name_->text().trimmed(); f.address=address_->value();
+        const int requestedEffect = effect_->currentIndex();
+        const bool effectChanged = requestedEffect != current()->primaryEffect();
         f.channels.resize(count_->value()); f.x=x_->value(); f.y=y_->value(); f.angle=angle_->value();
-        f.effects.assign(1, EffectLayer{effect_->currentIndex(), FxParams{}});
-        f.combine = FxAdd;
+        if (effectChanged) {
+            f.effects.assign(1, EffectLayer{requestedEffect, FxParams{}});
+            f.combine = FxAdd;
+        }
         QString error;
         if (!workspace_.updateVisual(f,&error)) { status_->setText(error); return; }
         load(); status_->setText("Propriedades aplicadas.");
@@ -253,7 +258,7 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
         if (!current()) return;
         std::vector<int> values;
         for (int i=0;i<channels_->rowCount();++i)
-            values.push_back(static_cast<QSpinBox*>(channels_->cellWidget(i,2))->value());
+            values.push_back(static_cast<QSpinBox*>(channels_->cellWidget(i,3))->value());
         workspace_.setRawValues(selected_,values); view_->update();
         status_->setText("Valores diretos aplicados. A saída física exige interface ativa e controle armado.");
     });
@@ -285,14 +290,32 @@ void CompositionInspector::load() {
     effect_->setCurrentIndex(f->primaryEffect());
     auto values=workspace_.rawValues(selected_);
     channels_->setRowCount(int(f->channels.size()));
+    const QStringList reactions{"Efeito do fixture", "LOW", "MID", "HI", "Mix LOW/MID/HI"};
     for (int i=0;i<int(f->channels.size());++i) {
         auto* number=new QTableWidgetItem(QString::number(i+1));
         auto* role=new QTableWidgetItem(f->channels[i].role);
         number->setFlags(number->flags() & ~Qt::ItemIsEditable);
         role->setFlags(role->flags() & ~Qt::ItemIsEditable);
         channels_->setItem(i,0,number); channels_->setItem(i,1,role);
+        auto* reaction = new QComboBox;
+        reaction->addItems(reactions);
+        reaction->setCurrentIndex(int(f->channels[std::size_t(i)].audioSource));
+        reaction->setToolTip("Efeito do fixture mantém o comportamento atual. LOW, MID, HI ou Mix levam o nível da banda diretamente a este canal DMX quando há captura ativa.");
+        channels_->setCellWidget(i,2,reaction);
         auto* v=new QSpinBox; v->setRange(0,255); v->setValue(i<int(values.size()) ? values[i] : 0);
-        channels_->setCellWidget(i,2,v);
+        channels_->setCellWidget(i,3,v);
+        const QString fixtureId = f->id;
+        connect(reaction, &QComboBox::currentIndexChanged, this, [this, fixtureId, i, reaction](int source) {
+            workspace_.setChannelAudioSource(fixtureId, std::size_t(i), sole::AudioBandSource(source));
+            QString message = QString("Canal %1: reação %2 aplicada.")
+                .arg(i + 1).arg(reaction->currentText());
+            if (!workspace_.followsAudio())
+                message += " Seguimento pausado; marque Espetáculo → Seguir áudio para reagir à captura.";
+            else
+                message += " A reação direta exige captura ativa.";
+            status_->setText(message);
+            view_->update();
+        });
     }
     status_->setText("Arraste na planta ou edite os valores e aplique.");
 }

@@ -39,6 +39,15 @@ int main() {
         || configuredLevels.mid < 0 || configuredLevels.mid > 1
         || configuredLevels.high < 0 || configuredLevels.high > 1)
         return 4;
+    const sole::BandLevels testBands{0.25f, 0.5f, 0.75f};
+    if (sole::audioBandDmxValue(sole::AudioBandSource::Effect, testBands) != 0
+        || sole::audioBandDmxValue(sole::AudioBandSource::Low, testBands) != 64
+        || sole::audioBandDmxValue(sole::AudioBandSource::Mid, testBands) != 128
+        || sole::audioBandDmxValue(sole::AudioBandSource::High, testBands) != 191
+        || sole::audioBandDmxValue(sole::AudioBandSource::Mix, testBands) != 128
+        || sole::audioBandDmxValue(sole::AudioBandSource::Low, {2.0f, 0.0f, 0.0f}) != 255
+        || sole::audioBandDmxValue(sole::AudioBandSource::High, {-1.0f, 0.0f, 0.0f}) != 0)
+        return 5;
 
     const std::array<int, 5> addresses{1, 17, 33, 49, 65};
     const std::array<int, 5> footprints{9, 9, 7, 7, 7};

@@ -598,13 +598,25 @@ int main(int argc, char** argv) {
     syncProjectAudioConfig();
 
     QObject::connect(slButton, &QPushButton::clicked, &window, [&] { workspace.output(); });
+    QAction* followAudioAction = nullptr;
     auto* outputStatusTimer = new QTimer(&window);
     QObject::connect(outputStatusTimer, &QTimer::timeout, &window, [&] {
         slButton->setText(workspace.usbActive() ? "USB DMX  ●" : "USB DMX  ○");
         const QString project = workspace.currentProjectName();
         const QString output = state.armed() ? "Saída Armada" : "Saída Desarmada";
         const QString audioStatus = audio.running() ? "Áudio Ativo" : "Áudio Inativo";
-        window.setWindowTitle("S0LE_Ligth — " + project + " — " + output + " — " + audioStatus);
+        const QString followStatus = workspace.followsAudio()
+            ? (audio.running() ? "Seguindo áudio" : "Aguardando áudio") : "Modo manual";
+        window.setWindowTitle("S0LE_Ligth — " + project + " — " + output + " — "
+                              + audioStatus + " — " + followStatus);
+        if (followAudioAction) {
+            const QSignalBlocker blocker(followAudioAction);
+            followAudioAction->setChecked(workspace.followsAudio());
+            followAudioAction->setToolTip(workspace.followsAudio()
+                ? (audio.running() ? "Seguimento ativo. Desmarque para manter o visual atual e usar cenas/valores manuais."
+                                   : "Seguimento armado, aguardando captura. Inicie o áudio ou desmarque para controle manual.")
+                : "Seguimento pausado. Efeitos e reações por canal não acompanham o áudio; marque para retomar.");
+        }
         slButton->setToolTip(workspace.usbActive() ? "Saída USB ativa / " + workspace.usbName()
                                                    : "Selecionar e ativar a saída USB Open DMX");
     });
@@ -692,8 +704,12 @@ int main(int argc, char** argv) {
                      [&] { workspace.scenes(); });
     QObject::connect(showMenu->addAction("Timeline / Cues…"), &QAction::triggered, &window,
                      [&] { workspace.timeline(); });
-    QObject::connect(showMenu->addAction("Seguir áudio"), &QAction::triggered, &window,
-                     [&] { workspace.followAudio(); });
+    followAudioAction = showMenu->addAction("Seguir áudio");
+    followAudioAction->setCheckable(true);
+    followAudioAction->setChecked(workspace.followsAudio());
+    followAudioAction->setStatusTip("Ativa os efeitos e as reações de canal ligados à captura de áudio.");
+    QObject::connect(followAudioAction, &QAction::toggled, &window,
+                     [&](bool enabled) { workspace.setAudioFollow(enabled); });
     QObject::connect(showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…"), &QAction::triggered, &window, [&] {
         if (!workspace.prepareDemo()) return;
         state.stop();

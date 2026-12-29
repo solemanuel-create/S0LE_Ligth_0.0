@@ -18,6 +18,7 @@ class QTimer;
 struct ShowChannel {
     QString role = "Não identificado";
     int idle = 0;
+    sole::AudioBandSource audioSource = sole::AudioBandSource::Effect;
 };
 struct ShowFixture {
     QString id, name;
@@ -85,13 +86,16 @@ public:
     QStringList recentProjects() const;
     QJsonObject audioProjectConfig() const { return audioProjectConfig_; }
     void setAudioProjectConfig(const QJsonObject& config) { audioProjectConfig_ = config; changed(); }
-    void followAudio() { audioFollow_ = true; rawOverrides_.clear(); }
+    void followAudio();
+    void setAudioFollow(bool enabled);
+    bool followsAudio() const { return audioFollow_; }
     void audioSelectionChanged() { changed(); }
     QMap<QString, int> faderLevels() const { return faderLevels_; }
     int faderLevel(const QString& id) const { return faderLevels_.value(id, 100); }
     void setFaderLevel(const QString& id, int level);
     void setFixtureEffects(const QString& id, const std::vector<EffectLayer>& layers,
                            int combine, float gain, unsigned tint);
+    void setChannelAudioSource(const QString& id, std::size_t channel, sole::AudioBandSource source);
 private:
     QWidget* parent_;
     const sole::LightingState& state_;

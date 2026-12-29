@@ -4,6 +4,8 @@
 
 namespace sole {
 struct BandLevels { float low = 0, mid = 0, high = 0; };
+enum class AudioBandSource : int { Effect = 0, Low = 1, Mid = 2, High = 3, Mix = 4 };
+int audioBandDmxValue(AudioBandSource source, const BandLevels& levels) noexcept;
 enum class AudioFrequencyScale : int { Linear = 0, SquareRoot = 1 };
 enum class AudioIntensity : int { Calm = 0, Normal = 1, Intense = 2 };
 struct AudioBandsConfig {
