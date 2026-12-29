@@ -328,14 +328,15 @@ sole::DmxFrame ShowWorkspace::frame() const {
     for (int i = 0; i < int(fixtures_.size()); ++i) {
         const auto& f = fixtures_[i];
         const float levelScale = faderLevels_.value(f.id, 100) / 100.0f;
-        if (probeFixture_ < 0 && rawOverrides_.contains(f.id)) {
-            if (state_.outputPercent() > 0) {
-                const auto values = rawOverrides_.value(f.id);
+        if (probeFixture_ < 0) {
+            const auto overrideIt = rawOverrides_.constFind(f.id);
+            if (overrideIt != rawOverrides_.constEnd() && state_.outputPercent() > 0) {
+                const auto& values = overrideIt.value();
                 for (int c = 0; c < int(f.channels.size()) && c < int(values.size()); ++c)
                     out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(
                         qBound(0, int(values[c] * levelScale), 255));
             }
-            continue;
+            if (overrideIt != rawOverrides_.constEnd()) continue;
         }
         QColor color = scaled(colors_.value(f.id, QColor(0,0,0)), levelScale);
         if (!audioFollow_ && probeFixture_ < 0) color = scaled(color, state_.outputPercent()/100.0f);

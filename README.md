@@ -283,3 +283,10 @@ Referências
 - **`faderLevels_` sem órfãos**: `removeVisual` e a remoção no editor de patch não limpavam o nível do fader; `setFaderLevel` agora ignora ids inexistentes e as remoções limpam o mapa.
 - **Causa raiz do crash de heap**: não confirmada — a auditoria estática não encontrou escrita fora de limites no caminho do tick e o código mudou desde o incidente de 28/12. O fail-safe SEH permanece; o novo log permite capturar o fault real na próxima ocorrência.
 - **Verificação**: Debug e Release compilados; CTest 7/7 nas duas configurações. Validação em live pendente.
+
+### Investigação do crash de heap - continuação - 29/12/2026
+
+- **Churn de heap eliminado no caminho do tick**: `frame()` copiava o `std::vector<int>` de `rawOverrides_` por fixture a cada chamada (tick de 40 ms + envios Art-Net). Agora usa `constFind` sem cópia — menos pressão de alocação exatamente onde o fault foi observado.
+- **Código do incidente revisado**: o loop de áudio do `tickImpl` na versão que crashou (27/12) é essencialmente idêntico ao atual — a causa raiz provavelmente estava em código já alterado desde então ou era externa (Qt/driver de áudio). Estado de fixtures confirmado single-threaded; threads de áudio/DMX só acessam atômicos/mutex.
+- **Observação**: o guard `__try/__except` captura qualquer exceção SEH, incluindo C++ — em caso de fault, destrutores de objetos locais do tick não rodam (vazamento pontual, aceitável dado que faults são raros e o estado fica seguro).
+- **Verificação**: Debug e Release compilados; CTest 7/7 nas duas configurações.
