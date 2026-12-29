@@ -29,6 +29,7 @@ void CompositionView::select(QString id) { selected_ = id; update(); }
 void CompositionView::setShowColors(const std::vector<QColor>& colors) { colors_ = colors; update(); }
 void CompositionView::setAudioPreview(sole::BandLevels, bool active) { audio_ = active; update(); }
 bool CompositionView::toggleDemo() { demo_=!demo_; update(); return demo_; }
+bool CompositionView::toggleGridMode() { gridMode_=!gridMode_; update(); return gridMode_; }
 QRectF CompositionView::area() const { return QRectF(24, 48, qMax(1, width()-48), qMax(1, height()-86)); }
 QPointF CompositionView::point(const ShowFixture& f) const {
     auto a = area(); return {a.left()+a.width()*f.x/1000, a.top()+a.height()*f.y/1000};
@@ -80,6 +81,16 @@ void CompositionView::paintEvent(QPaintEvent*) {
         }
     }
     p.restore();
+    if (gridMode_) {
+        p.setPen(QPen(QColor("#2b6477"), 1));
+        p.setBrush(Qt::NoBrush);
+        for (int channel = 1; channel <= 512; channel += 32) {
+            double x = a.left() + a.width() * (channel - 1) / 511.0;
+            p.drawLine(QPointF(x, a.top()), QPointF(x, a.bottom()));
+            p.drawText(QRectF(x - 18, 8, 36, 28), Qt::AlignCenter,
+                       QString::number(channel));
+        }
+    }
     p.setPen(QColor("#5f8296"));
     p.drawText(QRect(24,8,width()-48,30),Qt::AlignVCenter|Qt::AlignLeft,"PLANTA  /  COMPOSIÇÃO LOCAL");
     p.drawText(QRect(24,height()-32,width()-48,24),Qt::AlignVCenter|Qt::AlignRight,
@@ -92,13 +103,40 @@ void CompositionView::mousePressEvent(QMouseEvent* e) {
         auto d=point(f)-mouse; double distance=std::hypot(d.x(),d.y());
         if (distance<best) { best=distance; hit=f.id; }
     }
-    select(hit); dragging_=!hit.isEmpty();
+    if (!hit.isEmpty() && (e->modifiers() & Qt::ControlModifier)) {
+        auto found = std::find(selectedIds_.begin(), selectedIds_.end(), hit);
+        if (found == selectedIds_.end()) selectedIds_.push_back(hit);
+        else selectedIds_.erase(found);
+        selected_ = hit;
+    } else {
+        selectedIds_.clear();
+        if (!hit.isEmpty()) selectedIds_.push_back(hit);
+        select(hit);
+    }
+    dragging_=!hit.isEmpty();
     if (onSelect) onSelect(hit);
 }
 void CompositionView::mouseMoveEvent(QMouseEvent* e) {
     if (!dragging_ || !workspace_ || !(e->buttons() & Qt::LeftButton)) return;
     auto a=area(); auto pos=e->position();
-    workspace_->moveVisual(selected_,int((pos.x()-a.left())*1000/a.width()),int((pos.y()-a.top())*1000/a.height()));
+    int x = qBound(0, int((pos.x()-a.left())*1000/a.width()), 1000);
+    int y = qBound(0, int((pos.y()-a.top())*1000/a.height()), 1000);
+    if (selectedIds_.size() > 1) {
+
+        const auto& fixtures = workspace_->visualFixtures();
+        auto source = std::find_if(fixtures.begin(), fixtures.end(), [&](const ShowFixture& item) { return item.id == selected_; });
+        if (source != fixtures.end()) {
+            int dx = x - source->x;
+            int dy = y - source->y;
+            for (const QString& id : selectedIds_) {
+                auto current = std::find_if(fixtures.begin(), fixtures.end(), [&](const ShowFixture& item) { return item.id == id; });
+                if (current != fixtures.end())
+                    workspace_->moveVisual(id, qBound(0, current->x + dx, 1000), qBound(0, current->y + dy, 1000));
+            }
+        }
+    } else {
+        workspace_->moveVisual(selected_, x, y);
+    }
     if (onMove) onMove(selected_); update();
 }
 void CompositionView::mouseReleaseEvent(QMouseEvent*) { dragging_=false; }
@@ -114,6 +152,19 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     auto* actions=new QHBoxLayout;
     auto* add=new QPushButton("+ Adicionar"); auto* copy=new QPushButton("Duplicar"); auto* remove=new QPushButton("Excluir");
     actions->addWidget(add); actions->addWidget(copy); actions->addWidget(remove); layout->addLayout(actions);
+    auto* grid = new QPushButton("Modo Grade DMX"); layout->addWidget(grid);
+    connect(grid, &QPushButton::clicked, this, [this, grid] {
+        bool active = view_->toggleGridMode();
+        grid->setText(active ? "Voltar à planta 2D" : "Modo Grade DMX");
+    });
+    auto* alignRow = new QHBoxLayout;
+    auto* alignX = new QPushButton("Alinhar X");
+    auto* alignY = new QPushButton("Alinhar Y");
+    auto* distX = new QPushButton("Distribuir X");
+    auto* distY = new QPushButton("Distribuir Y");
+    alignRow->addWidget(alignX); alignRow->addWidget(alignY);
+    alignRow->addWidget(distX); alignRow->addWidget(distY);
+    layout->addLayout(alignRow);
     auto* demo=new QPushButton("Demonstrar na planta"); layout->addWidget(demo);
     connect(demo,&QPushButton::clicked,this,[this,demo] {
         bool active=view_->toggleDemo(); demo->setText(active ? "Encerrar demonstração" : "Demonstrar na planta");
@@ -140,6 +191,26 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     raw_=new QPushButton("Aplicar valores DMX"); layout->addWidget(raw_);
     status_=new QLabel("Selecione um aparelho na planta."); status_->setWordWrap(true); layout->addWidget(status_);
     setWidget(body);
+    connect(alignX, &QPushButton::clicked, this, [this] {
+        auto ids = view_->selectedIds();
+        if (ids.size() < 2) { status_->setText("Seleção múltipla necessária. Use Ctrl+clique na planta."); return; }
+        workspace_.alignVisuals(ids, "x"); view_->update(); status_->setText("Fixtures alinhados horizontalmente.");
+    });
+    connect(alignY, &QPushButton::clicked, this, [this] {
+        auto ids = view_->selectedIds();
+        if (ids.size() < 2) { status_->setText("Seleção múltipla necessária. Use Ctrl+clique na planta."); return; }
+        workspace_.alignVisuals(ids, "y"); view_->update(); status_->setText("Fixtures alinhados verticalmente.");
+    });
+    connect(distX, &QPushButton::clicked, this, [this] {
+        auto ids = view_->selectedIds();
+        if (ids.size() < 3) { status_->setText("Selecione pelo menos três fixtures."); return; }
+        workspace_.distributeVisuals(ids, "x"); view_->update(); status_->setText("Fixtures distribuídos horizontalmente.");
+    });
+    connect(distY, &QPushButton::clicked, this, [this] {
+        auto ids = view_->selectedIds();
+        if (ids.size() < 3) { status_->setText("Selecione pelo menos três fixtures."); return; }
+        workspace_.distributeVisuals(ids, "y"); view_->update(); status_->setText("Fixtures distribuídos verticalmente.");
+    });
     connect(add,&QPushButton::clicked,this,[this] {
         auto id=workspace_.addVisual(); if (id.isEmpty()) { status_->setText("Sem espaço no universo DMX."); return; }
         select(id);

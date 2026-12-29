@@ -39,12 +39,27 @@ BandLevels AudioBands::process(std::span<const float> samples, unsigned rate) {
             int band = hz < 250 ? 0 : hz < 2000 ? 1 : 2;
             energy[band] += std::norm(fft[i]);
         }
-        auto smooth = [&](double e, float old) {
+        auto smooth = [&](double e, float old, float gain) {
             float target = std::clamp(float(std::sqrt(e) * 8.0 / size), 0.0f, 1.0f);
-            return old + (target - old) * (target > old ? 0.45f : 0.15f);
+            if (config_.frequencyScale == AudioFrequencyScale::SquareRoot)
+                target = std::sqrt(target);
+            target = std::clamp(target * gain * config_.gain, 0.0f, 1.0f);
+
+            float amount = config_.smoothing / 100.0f;
+            float rise = 0.20f + (1.0f - amount) * 0.55f;
+            float fall = 0.06f + (1.0f - amount) * 0.24f;
+            if (config_.intensity == AudioIntensity::Calm) { rise *= 0.75f; fall *= 1.10f; }
+            if (config_.intensity == AudioIntensity::Intense) { rise *= 1.25f; fall *= 0.80f; }
+            return old + (target - old) * (target > old ? rise : fall);
         };
-        levels_ = {smooth(energy[0], levels_.low), smooth(energy[1], levels_.mid),
-                   smooth(energy[2], levels_.high)};
+        float agcScale = 1.0f;
+        if (config_.agc) {
+            float peak = std::max({levels_.low, levels_.mid, levels_.high, 0.05f});
+            agcScale = std::clamp(0.75f / peak, 0.5f, 2.0f);
+        }
+        levels_ = {smooth(energy[0], levels_.low, config_.gainLow * agcScale),
+                   smooth(energy[1], levels_.mid, config_.gainMid * agcScale),
+                   smooth(energy[2], levels_.high, config_.gainHigh * agcScale)};
     }
     return levels_;
 }

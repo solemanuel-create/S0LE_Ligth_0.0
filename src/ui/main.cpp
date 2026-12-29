@@ -26,6 +26,7 @@
 #include <QMainWindow>
 #include <QWidget>
 #include <QLabel>
+#include <QFileInfo>
 #include <QPushButton>
 #include <QSlider>
 #include <QVBoxLayout>
@@ -33,12 +34,17 @@
 #include <QGridLayout>
 #include <QPainter>
 #include <QMouseEvent>
+#include <QColorDialog>
+#include <QLineEdit>
+#include <functional>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QVariant>
 #include <QFont>
 #include <QPolygonF>
 #include <QGuiApplication>
+#include <QJsonObject>
+#include <QJsonObject>
 #include <QScreen>
 #include <algorithm>
 #include <functional>
@@ -149,10 +155,12 @@ private:
 class WorkspaceWindow : public QMainWindow {
 public:
     std::function<bool()> closeGuard;
+    std::function<void()> safeShutdown;
 protected:
     void closeEvent(QCloseEvent* e) override {
-        if (closeGuard && !closeGuard()) e->ignore();
-        else QMainWindow::closeEvent(e);
+        if (closeGuard && !closeGuard()) { e->ignore(); return; }
+        if (safeShutdown) safeShutdown();
+        QMainWindow::closeEvent(e);
     }
 };
 
@@ -313,6 +321,43 @@ int main(int argc, char** argv) {
     audioLayout->addWidget(audioRefresh);
     auto* audioStart = new QPushButton("Iniciar sincronização local");
     audioLayout->addWidget(audioStart);
+
+    auto* audioGainLow = new QSlider(Qt::Horizontal); audioGainLow->setRange(50, 800); audioGainLow->setValue(100);
+    auto* audioGainMid = new QSlider(Qt::Horizontal); audioGainMid->setRange(50, 800); audioGainMid->setValue(100);
+    auto* audioGainHigh = new QSlider(Qt::Horizontal); audioGainHigh->setRange(50, 800); audioGainHigh->setValue(100);
+    auto* audioGain = new QSlider(Qt::Horizontal); audioGain->setRange(50, 400); audioGain->setValue(400);
+    auto* audioSmoothing = new QSlider(Qt::Horizontal); audioSmoothing->setRange(0, 100); audioSmoothing->setValue(50);
+    auto* audioStrobe = new QSlider(Qt::Horizontal); audioStrobe->setRange(0, 100); audioStrobe->setValue(70);
+    auto* audioAgc = new QCheckBox("AGC automático");
+    auto* audioScale = new QComboBox; audioScale->addItems({"Linear", "Raiz quadrada"});
+    auto* audioIntensity = new QComboBox; audioIntensity->addItems({"Calm", "Normal", "Intense"}); audioIntensity->setCurrentIndex(1);
+
+    auto addAudioSlider = [&](const QString& title, QSlider* slider) {
+        audioLayout->addWidget(label(title, "muted")); audioLayout->addWidget(slider); return slider;
+    };
+    addAudioSlider("Ganho LOW", audioGainLow);
+    addAudioSlider("Ganho MID", audioGainMid);
+    addAudioSlider("Ganho HI", audioGainHigh);
+    addAudioSlider("Ganho geral", audioGain);
+    addAudioSlider("Suavização", audioSmoothing);
+    addAudioSlider("Limiar de strobe", audioStrobe);
+    audioLayout->addWidget(audioAgc);
+    audioLayout->addWidget(label("Escala de frequência", "muted")); audioLayout->addWidget(audioScale);
+    audioLayout->addWidget(label("Intensidade", "muted")); audioLayout->addWidget(audioIntensity);
+
+    QColor lowColor("#ed505d"), midColor("#4389ff"), highColor("#ad71ff");
+    auto* lowHex = new QLineEdit(lowColor.name());
+    auto* midHex = new QLineEdit(midColor.name());
+    auto* highHex = new QLineEdit(highColor.name());
+    auto* lowPick = new QPushButton("Cor LOW");
+    auto* midPick = new QPushButton("Cor MID");
+    auto* highPick = new QPushButton("Cor HI");
+    auto* palette = new QComboBox;
+    palette->addItems({"Cyberpunk", "Warm Stage", "Neon", "Minimal", "Personalizada"});
+    audioLayout->addWidget(label("Paleta de cores", "muted")); audioLayout->addWidget(palette);
+    audioLayout->addWidget(lowPick); audioLayout->addWidget(lowHex);
+    audioLayout->addWidget(midPick); audioLayout->addWidget(midHex);
+    audioLayout->addWidget(highPick); audioLayout->addWidget(highHex);
     auto makeMeter = [&](const QString& title, const QString& color) {
         audioLayout->addWidget(label(title, "muted"));
         auto* meter = new QProgressBar;
@@ -322,15 +367,45 @@ int main(int argc, char** argv) {
         audioLayout->addWidget(meter);
         return meter;
     };
-    auto* lowMeter = makeMeter("LOW  /  20–250 Hz  /  Vermelho", "#ed505d");
-    auto* midMeter = makeMeter("MID  /  250–2000 Hz  /  Azul", "#4389ff");
-    auto* highMeter = makeMeter("HI  /  2000–12000 Hz  /  Violeta", "#ad71ff");
+    auto* lowMeter = makeMeter("LOW  /  20–250 Hz  /  Vermelho", lowColor.name());
+    auto* midMeter = makeMeter("MID  /  250–2000 Hz  /  Azul", midColor.name());
+    auto* highMeter = makeMeter("HI  /  2000–12000 Hz  /  Violeta", highColor.name());
     auto* audioStatus = label("Selecione a entrada e inicie a prévia.", "muted");
     audioStatus->setWordWrap(true);
     audioStatus->setFixedWidth(uiSize(300));
     audioLayout->addWidget(audioStatus);
     std::vector<AudioEndpoint> endpoints;
     QSettings audioSettings("S0LE", "Lighting");
+    sole::AudioBandsConfig audioConfig;
+
+    std::function<void()> persistAudioConfig;
+    auto buildAudioConfig = [&] {
+        audioConfig.gainLow = audioGainLow->value() / 100.0f;
+        audioConfig.gainMid = audioGainMid->value() / 100.0f;
+        audioConfig.gainHigh = audioGainHigh->value() / 100.0f;
+        audioConfig.gain = audioGain->value() / 100.0f;
+        audioConfig.smoothing = audioSmoothing->value();
+        audioConfig.strobeThreshold = audioStrobe->value();
+        audioConfig.agc = audioAgc->isChecked();
+        audioConfig.frequencyScale = audioScale->currentIndex() == 0
+            ? sole::AudioFrequencyScale::Linear : sole::AudioFrequencyScale::SquareRoot;
+        audioConfig.intensity = sole::AudioIntensity(audioIntensity->currentIndex());
+
+        QJsonObject config;
+        config["gainLow"] = double(audioConfig.gainLow);
+        config["gainMid"] = double(audioConfig.gainMid);
+        config["gainHigh"] = double(audioConfig.gainHigh);
+        config["gain"] = double(audioConfig.gain);
+        config["smoothing"] = audioConfig.smoothing;
+        config["strobeThreshold"] = audioConfig.strobeThreshold;
+        config["agc"] = audioConfig.agc;
+        config["frequencyScale"] = int(audioConfig.frequencyScale);
+        config["intensity"] = int(audioConfig.intensity);
+        config["lowColor"] = lowHex->text().trimmed();
+        config["midColor"] = midHex->text().trimmed();
+        config["highColor"] = highHex->text().trimmed();
+        return config;
+    };
     auto refreshInputs = [&] {
         auto old = audioDevice->currentData().toString();
         endpoints = audioInputs();
@@ -357,7 +432,69 @@ int main(int argc, char** argv) {
         stage->setAudioPreview({}, false);
         lowMeter->setValue(0); midMeter->setValue(0); highMeter->setValue(0);
     };
+
+    auto applyAudioColors = [&] {
+        const QColor low(lowHex->text().trimmed()), mid(midHex->text().trimmed()), high(highHex->text().trimmed());
+        if (low.isValid()) lowMeter->setStyleSheet("QProgressBar { background: #0a1420; border: 1px solid #14384a; border-radius: 3px; text-align: center; color: #4d6a7d; } QProgressBar::chunk { background: " + low.name() + "; border-radius: 2px; }");
+        if (mid.isValid()) midMeter->setStyleSheet("QProgressBar { background: #0a1420; border: 1px solid #14384a; border-radius: 3px; text-align: center; color: #4d6a7d; } QProgressBar::chunk { background: " + mid.name() + "; border-radius: 2px; }");
+        if (high.isValid()) highMeter->setStyleSheet("QProgressBar { background: #0a1420; border: 1px solid #14384a; border-radius: 3px; text-align: center; color: #4d6a7d; } QProgressBar::chunk { background: " + high.name() + "; border-radius: 2px; }");
+    };
+
+    auto applyAudioConfigJson = [&](const QJsonObject& config) {
+        audioGainLow->setValue(qBound(50, int(config.value("gainLow").toDouble(1.0) * 100), 800));
+        audioGainMid->setValue(qBound(50, int(config.value("gainMid").toDouble(1.0) * 100), 800));
+        audioGainHigh->setValue(qBound(50, int(config.value("gainHigh").toDouble(1.0) * 100), 800));
+        audioGain->setValue(qBound(50, int(config.value("gain").toDouble(4.0) * 100), 400));
+        audioSmoothing->setValue(qBound(0, config.value("smoothing").toInt(50), 100));
+        audioStrobe->setValue(qBound(0, config.value("strobeThreshold").toInt(70), 100));
+        audioAgc->setChecked(config.value("agc").toBool(false));
+        audioScale->setCurrentIndex(qBound(0, config.value("frequencyScale").toInt(0), 1));
+        audioIntensity->setCurrentIndex(qBound(0, config.value("intensity").toInt(1), 2));
+        lowHex->setText(config.value("lowColor").toString("#ed505d"));
+        midHex->setText(config.value("midColor").toString("#4389ff"));
+        highHex->setText(config.value("highColor").toString("#ad71ff"));
+        applyAudioColors();
+        buildAudioConfig();
+        audio.setConfig(audioConfig);
+    };
+
+    auto persistAndApply = [&] {
+        QJsonObject config = buildAudioConfig();
+        applyAudioColors();
+        audio.setConfig(audioConfig);
+        for (auto it = config.begin(); it != config.end(); ++it)
+            audioSettings.setValue("audio/" + it.key(), it.value().toVariant());
+        if (persistAudioConfig) persistAudioConfig();
+    };
     QObject::connect(audioRefresh, &QPushButton::clicked, &window, refreshInputs);
+    for (auto* slider : {audioGainLow, audioGainMid, audioGainHigh, audioGain, audioSmoothing, audioStrobe})
+        QObject::connect(slider, &QSlider::valueChanged, &window, persistAndApply);
+    QObject::connect(audioAgc, &QCheckBox::toggled, &window, persistAndApply);
+    QObject::connect(audioScale, &QComboBox::currentIndexChanged, &window, persistAndApply);
+    QObject::connect(audioIntensity, &QComboBox::currentIndexChanged, &window, persistAndApply);
+
+    auto connectColor = [&](QLineEdit* hex, QPushButton* pick) {
+        QObject::connect(pick, &QPushButton::clicked, &window, [&, hex] {
+            QColor color = QColorDialog::getColor(QColor(hex->text()), &window, "Escolher cor da banda");
+            if (!color.isValid()) return;
+            hex->setText(color.name());
+            persistAndApply();
+        });
+        QObject::connect(hex, &QLineEdit::editingFinished, &window, [&] {
+            if (QColor(hex->text()).isValid()) persistAndApply();
+        });
+    };
+    connectColor(lowHex, lowPick);
+    connectColor(midHex, midPick);
+    connectColor(highHex, highPick);
+    QObject::connect(palette, &QComboBox::currentIndexChanged, &window, [&](int index) {
+        if (index == 0) { lowHex->setText("#ff2ea6"); midHex->setText("#00e5ff"); highHex->setText("#a855f7"); }
+        else if (index == 1) { lowHex->setText("#ff4d00"); midHex->setText("#ffd166"); highHex->setText("#fff4cc"); }
+        else if (index == 2) { lowHex->setText("#ff006e"); midHex->setText("#00d4ff"); highHex->setText("#8338ec"); }
+        else if (index == 3) { lowHex->setText("#d8e8f0"); midHex->setText("#7fa8bd"); highHex->setText("#4d6a7d"); }
+        else return;
+        persistAndApply();
+    });
     QObject::connect(audioDevice, &QComboBox::currentIndexChanged, &window, [&](int) {
         if (audioDevice->currentIndex() >= 0)
             audioSettings.setValue("audio/endpoint", audioDevice->currentData());
@@ -368,6 +505,7 @@ int main(int argc, char** argv) {
             audioStatus->setText("Captura desligada.");
         } else if (audioDevice->currentIndex() >= 0
                    && audioDevice->currentIndex() < int(endpoints.size())) {
+            audio.setConfig(audioConfig);
             audio.start(audioDevice->currentData().toString().toStdWString(),
                         endpoints[std::size_t(audioDevice->currentIndex())].loopback);
             audioDevice->setEnabled(false);
@@ -408,10 +546,39 @@ int main(int argc, char** argv) {
             if (wasRunning && audioDevice->currentData().toString() == runningId)
                 audioStart->click();
         }, [&](const std::vector<QColor>& colors) { stage->setShowColors(colors); });
+
+    persistAudioConfig = [&] {
+        workspace.setAudioProjectConfig(buildAudioConfig());
+    };
+    std::function<void()> syncProjectAudioConfig;
+    syncProjectAudioConfig = [&] {
+        QJsonObject config = workspace.audioProjectConfig();
+        if (config.isEmpty()) {
+            config["gainLow"] = audioSettings.value("audio/gainLow", 1.0).toDouble();
+            config["gainMid"] = audioSettings.value("audio/gainMid", 1.0).toDouble();
+            config["gainHigh"] = audioSettings.value("audio/gainHigh", 1.0).toDouble();
+            config["gain"] = audioSettings.value("audio/gain", 4.0).toDouble();
+            config["smoothing"] = audioSettings.value("audio/smoothing", 50).toInt();
+            config["strobeThreshold"] = audioSettings.value("audio/strobeThreshold", 70).toInt();
+            config["agc"] = audioSettings.value("audio/agc", false).toBool();
+            config["frequencyScale"] = audioSettings.value("audio/frequencyScale", 0).toInt();
+            config["intensity"] = audioSettings.value("audio/intensity", 1).toInt();
+            config["lowColor"] = audioSettings.value("audio/lowColor", "#ed505d").toString();
+            config["midColor"] = audioSettings.value("audio/midColor", "#4389ff").toString();
+            config["highColor"] = audioSettings.value("audio/highColor", "#ad71ff").toString();
+        }
+        applyAudioConfigJson(config);
+    };
+    syncProjectAudioConfig();
+
     QObject::connect(slButton, &QPushButton::clicked, &window, [&] { workspace.output(); });
     auto* outputStatusTimer = new QTimer(&window);
     QObject::connect(outputStatusTimer, &QTimer::timeout, &window, [&] {
         slButton->setText(workspace.usbActive() ? "USB DMX  ●" : "USB DMX  ○");
+        const QString project = workspace.currentProjectName();
+        const QString output = state.armed() ? "Saída Armada" : "Saída Desarmada";
+        const QString audioStatus = audio.running() ? "Áudio Ativo" : "Áudio Inativo";
+        window.setWindowTitle("S0LE_Ligth — " + project + " — " + output + " — " + audioStatus);
         slButton->setToolTip(workspace.usbActive() ? "Saída USB ativa / " + workspace.usbName()
                                                    : "Selecionar e ativar a saída USB Open DMX");
     });
@@ -435,19 +602,54 @@ int main(int argc, char** argv) {
         if (i >= 0) workspace.audioSelectionChanged();
     });
     window.closeGuard = [&] { return workspace.canClose(); };
+    window.safeShutdown = [&] {
+        stopAudio();
+        state.stop();
+        workspace.shutdown();
+    };
     auto* fileMenu = window.menuBar()->addMenu("Arquivo");
     auto* newAction = fileMenu->addAction("Novo");
     newAction->setShortcut(QKeySequence::New);
-    QObject::connect(newAction, &QAction::triggered, &window, [&] { workspace.newProject(); inspector->refresh(); faderStrip->refresh(); });
+    QObject::connect(newAction, &QAction::triggered, &window, [&] { workspace.newProject(); syncProjectAudioConfig(); inspector->refresh(); faderStrip->refresh(); });
     auto* openAction = fileMenu->addAction("Abrir…");
     openAction->setShortcut(QKeySequence::Open);
-    QObject::connect(openAction, &QAction::triggered, &window, [&] { workspace.openProject(); inspector->refresh(); faderStrip->refresh(); });
+    QObject::connect(openAction, &QAction::triggered, &window, [&] { workspace.openProject(); syncProjectAudioConfig(); inspector->refresh(); faderStrip->refresh(); });
     auto* saveAction = fileMenu->addAction("Salvar");
     saveAction->setShortcut(QKeySequence::Save);
     QObject::connect(saveAction, &QAction::triggered, &window, [&] { workspace.saveProject(); });
     auto* saveAs = fileMenu->addAction("Salvar como…");
     saveAs->setShortcut(QKeySequence::SaveAs);
     QObject::connect(saveAs, &QAction::triggered, &window, [&] { workspace.saveProject(true); });
+    auto* recentMenu = fileMenu->addMenu("Projetos recentes");
+    std::function<void()> rebuildRecentMenu;
+    rebuildRecentMenu = [&] {
+        recentMenu->clear();
+        for (const QString& path : workspace.recentProjects()) {
+            QFileInfo info(path);
+            auto* action = recentMenu->addAction(info.completeBaseName() + "  —  " + path);
+            QObject::connect(action, &QAction::triggered, &window, [&, path] {
+                QSettings settings("S0LE", "Lighting");
+                QStringList recent = settings.value("projects/recent").toStringList();
+                if (!QFileInfo::exists(path)) {
+                    recent.removeAll(path);
+                    settings.setValue("projects/recent", recent);
+                    rebuildRecentMenu();
+                    return;
+                }
+                workspace.openProject(path);
+                syncProjectAudioConfig();
+                inspector->refresh();
+                faderStrip->refresh();
+                rebuildRecentMenu();
+                inspector->refresh();
+                faderStrip->refresh();
+                rebuildRecentMenu();
+            });
+        }
+        if (recentMenu->isEmpty()) recentMenu->addAction("Nenhum projeto recente")->setEnabled(false);
+    };
+    rebuildRecentMenu();
+    QObject::connect(recentMenu, &QMenu::aboutToShow, &window, rebuildRecentMenu);
     fileMenu->addSeparator();
     QObject::connect(fileMenu->addAction("Sair"), &QAction::triggered, &window, [&] { window.close(); });
     auto* configMenu = window.menuBar()->addMenu("Configurações");
@@ -533,6 +735,13 @@ int main(int argc, char** argv) {
         if (artStatus->text() != text) artStatus->setText(text);
     };
     auto stopArt = [&] { if (sentArt) { sendArt(true); sentArt = false; } };
+    window.safeShutdown = [&] {
+        stopAudio();
+        stopArt();
+        enableArt->setChecked(false);
+        state.stop();
+        workspace.shutdown();
+    };
     QObject::connect(enableArt, &QCheckBox::toggled, &window, [&](bool enabled) {
         if (!enabled) { stopArt(); artStatus->setText("Saída desativada."); }
         else artStatus->setText("Saída autorizada. Arme o controle para transmitir.");

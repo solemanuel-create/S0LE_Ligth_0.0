@@ -102,6 +102,7 @@ void AudioCapture::start(const std::wstring& endpoint, bool loopback) {
             if (FAILED(hr = client->GetService(IID_PPV_ARGS(input.GetAddressOf())))) return hr;
             if (FAILED(hr = client->Start())) return hr;
             sole::AudioBands analyzer;
+            analyzer.setConfig(config_);
             std::array<float, 256> mono{};
             while (!stop.stop_requested()) {
                 UINT available = 0;

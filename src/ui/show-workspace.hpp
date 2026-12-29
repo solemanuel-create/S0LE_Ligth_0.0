@@ -45,7 +45,7 @@ public:
                   std::function<QString()> audioDevice, std::function<void(QString)> selectAudio,
                   std::function<void(const std::vector<QColor>&)> preview);
     void newProject();
-    void openProject();
+    void openProject(const QString& selectedPath = {});
     void saveProject(bool saveAs = false);
     void fixtures();
     void scenes();
@@ -55,11 +55,14 @@ public:
     QString usbName() const { return outputSerial_; }
     void guide();
     void blackout();
+    void shutdown();
     const std::vector<ShowFixture>& visualFixtures() const { return fixtures_; }
     bool updateVisual(const ShowFixture& fixture, QString* error = nullptr);
     QString addVisual(const QString& source = {});
     void removeVisual(const QString& id);
     void moveVisual(const QString& id, int x, int y);
+    void alignVisuals(const std::vector<QString>& ids, const QString& axis);
+    void distributeVisuals(const std::vector<QString>& ids, const QString& axis);
     void setVisualColor(const QString& id, QColor color);
     void setRawValues(const QString& id, const std::vector<int>& values);
     std::vector<int> rawValues(const QString& id) const;
@@ -69,6 +72,11 @@ public:
     void clearProbe() { probeActive_ = false; probeFrame_ = sole::DmxFrame{}; }
     bool probeActive() const { return probeActive_; }
     bool canClose() { return discardAllowed(); }
+    QString currentProjectName() const;
+    QString currentProjectPath() const { return path_; }
+    QStringList recentProjects() const;
+    QJsonObject audioProjectConfig() const { return audioProjectConfig_; }
+    void setAudioProjectConfig(const QJsonObject& config) { audioProjectConfig_ = config; changed(); }
     void followAudio() { audioFollow_ = true; rawOverrides_.clear(); }
     void audioSelectionChanged() { changed(); }
     QMap<QString, int> faderLevels() const { return faderLevels_; }
@@ -90,6 +98,7 @@ private:
     QMap<QString, std::vector<int>> rawOverrides_;
     QMap<QString, int> faderLevels_;
     QString path_;
+    QJsonObject audioProjectConfig_;
     bool dirty_ = false;
     bool audioFollow_ = true, outputEnabled_ = false;
     bool provisionalDemo_ = false;

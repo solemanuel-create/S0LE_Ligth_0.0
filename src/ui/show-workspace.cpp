@@ -8,6 +8,9 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QDir>
+#include <QSettings>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -66,6 +69,37 @@ QJsonObject encodeColors(const QMap<QString,QColor>& colors) {
 }
 QColor scaled(QColor c, float scale) {
     return QColor(int(c.red()*scale), int(c.green()*scale), int(c.blue()*scale));
+}
+void rememberRecentProject(const QString& path) {
+    if (path.isEmpty()) return;
+    QSettings settings("S0LE", "Lighting");
+    QStringList recent = settings.value("projects/recent").toStringList();
+    recent.removeAll(path);
+    recent.prepend(path);
+    while (recent.size() > 10) recent.removeLast();
+    settings.setValue("projects/recent", recent);
+}
+QStringList recentProjects() {
+    QSettings settings("S0LE", "Lighting");
+    QStringList recent = settings.value("projects/recent").toStringList();
+    QStringList existing;
+    for (const QString& path : recent)
+        if (QFileInfo::exists(path) && !existing.contains(path)) existing.append(path);
+    settings.setValue("projects/recent", existing);
+    return existing;
+}
+void createProjectBackup(const QString& path) {
+    if (!QFileInfo::exists(path)) return;
+    QString stamp = QString::number(QDateTime::currentMSecsSinceEpoch());
+    QString backup = path + ".bak-" + stamp;
+    QFile::copy(path, backup);
+
+    QFileInfo source(path);
+    QDir dir(source.absolutePath());
+    QStringList backups = dir.entryList(
+        {source.fileName() + ".bak-*"}, QDir::Files, QDir::Time);
+    for (int i = 5; i < backups.size(); ++i)
+        dir.remove(backups.at(i));
 }
 }
 
@@ -137,11 +171,17 @@ void ShowWorkspace::newProject() {
     for (auto** d : {&fixtureDialog_, &sceneDialog_, &outputDialog_})
         if (*d) { delete *d; *d = nullptr; }
 }
+QString ShowWorkspace::currentProjectName() const {
+    if (path_.isEmpty()) return "Sem Projeto";
+    return QFileInfo(path_).completeBaseName();
+}
+QStringList ShowWorkspace::recentProjects() const { return ::recentProjects(); }
 void ShowWorkspace::saveProject(bool saveAs) {
     QString path = path_;
     if (saveAs || path.isEmpty())
         path = QFileDialog::getSaveFileName(parent_, "Salvar projeto", path, "Projetos S0LE (*.s0le.json)");
     if (path.isEmpty()) return;
+    if (!path.endsWith(".s0le.json", Qt::CaseInsensitive)) path += ".s0le.json";
     QJsonArray fixtures, scenes;
     for (const auto& f : fixtures_) {
         QJsonArray channels;
@@ -159,14 +199,16 @@ void ShowWorkspace::saveProject(bool saveAs) {
     QJsonObject liveLevels;
     for (auto it=faderLevels_.begin();it!=faderLevels_.end();++it)
         if (it.value()!=100) liveLevels.insert(it.key(),it.value());
+    createProjectBackup(path);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
-                                            {"audioDevice",audioDevice_()},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
+                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
         || !file.commit()) {
         QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto."); return;
     }
     path_ = path; dirty_ = false;
+    rememberRecentProject(path);
 }
 bool ShowWorkspace::validPatch(QString* reason) const {
     std::array<bool, 512> used{};
@@ -221,6 +263,48 @@ void ShowWorkspace::removeVisual(const QString& key) {
     for (auto& s : scenes_) { s.colors.remove(key); s.values.remove(key); }
     probeFixture_ = -1; changed();
 }
+void ShowWorkspace::alignVisuals(const std::vector<QString>& ids, const QString& axis) {
+    if (ids.size() < 2) return;
+    if (axis == "x") {
+        int y = 500;
+        for (const auto& id : ids) {
+            auto fixture = std::find_if(fixtures_.begin(), fixtures_.end(), [&](const ShowFixture& f) { return f.id == id; });
+            if (fixture != fixtures_.end()) { y = fixture->y; break; }
+        }
+        for (const auto& id : ids) {
+            auto fixture = std::find_if(fixtures_.begin(), fixtures_.end(), [&](const ShowFixture& f) { return f.id == id; });
+            if (fixture != fixtures_.end()) { fixture->y = y; changed(); }
+        }
+    } else {
+        int x = 500;
+        for (const auto& id : ids) {
+            auto fixture = std::find_if(fixtures_.begin(), fixtures_.end(), [&](const ShowFixture& f) { return f.id == id; });
+            if (fixture != fixtures_.end()) { x = fixture->x; break; }
+        }
+        for (const auto& id : ids) {
+            auto fixture = std::find_if(fixtures_.begin(), fixtures_.end(), [&](const ShowFixture& f) { return f.id == id; });
+            if (fixture != fixtures_.end()) { fixture->x = x; changed(); }
+        }
+    }
+}
+void ShowWorkspace::distributeVisuals(const std::vector<QString>& ids, const QString& axis) {
+    if (ids.size() < 3) return;
+    std::vector<ShowFixture*> ordered;
+    for (const auto& id : ids)
+        for (auto& fixture : fixtures_) if (fixture.id == id) ordered.push_back(&fixture);
+    if (ordered.size() < 3) return;
+    std::sort(ordered.begin(), ordered.end(), [&](const ShowFixture* a, const ShowFixture* b) {
+        return axis == "x" ? a->x < b->x : a->y < b->y;
+    });
+    int first = axis == "x" ? ordered.front()->x : ordered.front()->y;
+    int last = axis == "x" ? ordered.back()->x : ordered.back()->y;
+    for (std::size_t i = 0; i < ordered.size(); ++i) {
+        int value = ordered.size() == 1 ? first
+            : first + int(i * (last - first) / int(ordered.size() - 1));
+        if (axis == "x") ordered[i]->x = value; else ordered[i]->y = value;
+    }
+    changed();
+}
 void ShowWorkspace::moveVisual(const QString& key, int x, int y) {
     for (auto& f : fixtures_) if (f.id == key) {
         f.x = qBound(0, x, 1000); f.y = qBound(0, y, 1000); changed(); return;
@@ -261,9 +345,11 @@ void ShowWorkspace::setRawValues(const QString& key, const std::vector<int>& val
         colors_[key] = QColor(qMin(255,r+w),qMin(255,g+w),qMin(255,b+w)); changed(); return;
     }
 }
-void ShowWorkspace::openProject() {
+void ShowWorkspace::openProject(const QString& selectedPath) {
     if (!discardAllowed()) return;
-    QString path = QFileDialog::getOpenFileName(parent_, "Abrir projeto", {}, "Projetos S0LE (*.s0le.json *.json)");
+    QString path = selectedPath;
+    if (path.isEmpty())
+        path = QFileDialog::getOpenFileName(parent_, "Abrir projeto", {}, "Projetos S0LE (*.s0le.json)");
     if (path.isEmpty()) return;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(parent_, "Abrir", "Falha ao abrir arquivo."); return; }
@@ -309,6 +395,7 @@ void ShowWorkspace::openProject() {
     }
     blackout(); dmx_.close(); outputEnabled_ = false; scenes_ = scenes; path_ = path; dirty_ = false;
     provisionalDemo_ = root["provisionalDemo"].toBool(false);
+    audioProjectConfig_ = root["audioConfig"].toObject();
     auto liveColors=root["liveColors"].toObject();
     for (auto it=liveColors.begin();it!=liveColors.end();++it) {
         QColor c(it.value().toString()); if (c.isValid() && ids.contains(it.key())) colors_[it.key()]=c;
@@ -320,6 +407,7 @@ void ShowWorkspace::openProject() {
     for (auto it=liveLevels.begin();it!=liveLevels.end();++it)
         if (ids.contains(it.key())) faderLevels_[it.key()]=qBound(0,it.value().toInt(100),100);
     selectAudio_(root["audioDevice"].toString());
+    rememberRecentProject(path);
     dirty_ = false;
     for (auto** d : {&fixtureDialog_, &sceneDialog_, &outputDialog_})
         if (*d) { delete *d; *d = nullptr; }
@@ -394,6 +482,11 @@ void ShowWorkspace::setFixtureEffects(const QString& id, const std::vector<Effec
         changed(); return;
     }
 }
+void ShowWorkspace::shutdown() {
+    blackout();
+    dmx_.close();
+    outputEnabled_ = false;
+}
 void ShowWorkspace::blackout() {
     probeFixture_ = -1; probeUntil_ = 0; colors_.clear(); rawOverrides_.clear();
     clearProbe();
@@ -465,7 +558,6 @@ void ShowWorkspace::tickImpl() {
         audioFollow_ = true;
         auto b = levels_();
         colors_.clear();
-        constexpr float gain = 4.0f;
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const int count = int(fixtures_.size());
@@ -474,44 +566,19 @@ void ShowWorkspace::tickImpl() {
         int gradRank = 0;
         for (int i = 0; i < count; ++i) {
             const auto& f = fixtures_[i];
-            int r = 0, g = 0, bl = 0;
-            switch (f.primaryEffect()) {
-            case 1: {
-                int v = qBound(0, int((b.low + b.mid + b.high) * gain * 85), 255);
-                r = v; g = v * 2 / 3; bl = v; break;
+            int gradRankForFixture = 0;
+            if (f.primaryEffect() == 5) gradRankForFixture = gradRank++;
+            FxRgb rgb = combineEffectLayers(f.effects, f.combine, b, now, i, count,
+                                            gradRankForFixture, gradCount);
+            rgb.r = qBound(0, int(rgb.r * f.fxGain), 255);
+            rgb.g = qBound(0, int(rgb.g * f.fxGain), 255);
+            rgb.b = qBound(0, int(rgb.b * f.fxGain), 255);
+            if (f.fxTint != 0xFFFFFF) {
+                rgb.r = qBound(0, rgb.r * int((f.fxTint >> 16) & 255) / 255, 255);
+                rgb.g = qBound(0, rgb.g * int((f.fxTint >> 8) & 255) / 255, 255);
+                rgb.b = qBound(0, rgb.b * int(f.fxTint & 255) / 255, 255);
             }
-            case 2: {
-                int v = qBound(0, int(b.low * gain * 255), 255);
-                r = v; bl = v / 4; break;
-            }
-            case 3: {
-                int v = qBound(0, int((0.30f + (b.mid + b.high) * gain * 0.70f) * 255), 255);
-                QColor c = QColor::fromHsv(int((now / 30 + i * 50) % 360), 255, v);
-                r = c.red(); g = c.green(); bl = c.blue(); break;
-            }
-            case 4: {
-                int step = count ? int(now / 110) % count : 0;
-                int v = i == step ? qBound(0, int((b.low + b.mid) * gain * 255), 255) : 0;
-                r = v; bl = qMin(255, v * 2 / 3); break;
-            }
-            case 5: {
-                int myRank = f.primaryEffect() == 5 ? gradRank++ : 0;
-                float t = gradCount > 1 ? float(myRank) / float(gradCount - 1) : 0.5f;
-                float m = std::clamp((b.low * 0.7f + b.mid + b.high * 1.2f) * 1.4f, 0.0f, 1.0f);
-                r = int((255.f + (70.f - 255.f) * t) * m);
-                g = int((20.f + (185.f - 20.f) * t) * m);
-                bl = int((25.f + (255.f - 25.f) * t) * m);
-                break;
-            }
-            case 6: {
-                int v = qBound(0, int(b.low * 3000), 255);
-                r = v; g = v * 2 / 5; bl = v / 10; break;
-            }
-            default:
-                r = qMin(255, int(b.low * gain * 255 + b.high * gain * 110));
-                bl = qMin(255, int(b.mid * gain * 160 + b.high * gain * 255));
-            }
-            colors_[f.id] = scaled(QColor(r, g, bl), master);
+            colors_[f.id] = scaled(QColor(rgb.r, rgb.g, rgb.b), master);
         }
     }
     std::vector<QColor> preview;
@@ -526,21 +593,48 @@ void ShowWorkspace::fixtures() {
     dialog.setWindowTitle("Fixtures / Patch DMX"); dialog.resize(580, 420);
     auto* layout = new QVBoxLayout(&dialog);
     auto* list = new QListWidget; layout->addWidget(list);
+    auto* occupancy = new QLabel; occupancy->setWordWrap(true); layout->addWidget(occupancy);
     auto fill = [&] {
         list->clear();
         for (const auto& f : fixtures_)
             list->addItem(QString("%1   ·   %2   ·   %3 canais").arg(f.address, 3, 10, QLatin1Char('0'))
                           .arg(f.name).arg(f.channels.size()));
+        std::array<bool, 512> used{};
+        int occupied = 0;
+        for (const auto& f : fixtures_) {
+            if (f.address < 1 || f.channels.empty()) continue;
+            for (int c = 0; c < int(f.channels.size()) && f.address - 1 + c < 512; ++c) {
+                int n = f.address - 1 + c;
+                if (n >= 0 && !used[std::size_t(n)]) { used[std::size_t(n)] = true; ++occupied; }
+            }
+        }
+        QString blocks;
+        for (int universeBlock = 0; universeBlock < 16; ++universeBlock) {
+            blocks += "C" + QString::number(universeBlock * 32 + 1).rightJustified(3, '0') + "-";
+            blocks += QString::number(universeBlock * 32 + 32).rightJustified(3, '0') + " "
+                    + QString((universeBlock * 32 + 32 <= 512) ? "■" : "·") + "  ";
+            if (universeBlock % 4 == 3) blocks += "\n";
+        }
+        occupancy->setText(QString("Ocupação DMX: %1/512 canais usados\n%2").arg(occupied).arg(blocks));
     };
     auto* row = new QHBoxLayout; layout->addLayout(row);
     auto* add = button(row, "Adicionar");
     auto* edit = button(row, "Editar");
     auto* clone = button(row, "Duplicar");
     auto* remove = button(row, "Remover");
+    auto* importProfile = button(row, "Importar perfil");
+    auto* exportProfile = button(row, "Exportar perfil");
     auto editFixture = [&](ShowFixture& f) {
         QDialog editor(&dialog); editor.setWindowTitle("Perfil e canais"); editor.resize(510, 500);
         auto* body = new QVBoxLayout(&editor);
         auto* form = new QFormLayout; body->addLayout(form);
+        auto* preset = new QComboBox;
+        preset->addItem("Perfil personalizado");
+        preset->addItem("PAR LED RGBW 7 canais");
+        preset->addItem("PAR LED RGB 7 canais");
+        preset->addItem("MiniMen MMT155 9 canais");
+        preset->addItem("Moving Head genérico");
+        form->addRow("Modelo inicial", preset);
         auto* name = new QLineEdit(f.name); form->addRow("Nome / modelo", name);
         auto* address = new QSpinBox; address->setRange(1, 512); address->setValue(f.address);
         form->addRow("Endereço inicial", address);
@@ -565,6 +659,32 @@ void ShowWorkspace::fixtures() {
             }
         };
         rebuild();
+        QObject::connect(preset, &QComboBox::currentIndexChanged, &editor, [&](int index) {
+            if (index == 0) return;
+            if (index == 1) {
+                name->setText("PAR LED RGBW 7 canais");
+                count->setValue(7);
+                channels = {{dimmer,0},{unknown,0},{programa,0},{unknown,0},{red,0},{green,0},{strobo,0}};
+                QMessageBox::information(&editor, "Perfil", "Mapa RGBW 7 canais selecionado: a ordem C1-C7 corresponde ao PAR4 validado pela sonda.");
+            } else if (index == 2) {
+                name->setText("PAR LED RGB 7 canais");
+                count->setValue(7);
+                channels = {{dimmer,0},{red,0},{green,0},{blue,0},{unknown,0},{unknown,0},{unknown,0}};
+                QMessageBox::information(&editor, "Perfil", "Mapa RGB 7 canais iniciado como hipótese. Confirme fisicamente antes de declarar o perfil validado.");
+            } else if (index == 3) {
+                name->setText("MiniMen MMT155");
+                count->setValue(9);
+                channels = {{dimmer,0},{red,0},{green,0},{blue,0},{white,0},{unknown,0},{strobo,0},{unknown,0},{unknown,0}};
+            } else {
+                name->setText("Moving Head genérico");
+                count->setValue(16);
+                channels.assign(16, {unknown,0});
+                channels[0] = {dimmer,0};
+                channels[1] = {red,0}; channels[2] = {green,0}; channels[3] = {blue,0};
+                QMessageBox::information(&editor, "Perfil", "Moving Head genérico criado sem atribuição presumida adicional. Identifique os canais pela sonda.");
+            }
+            rebuild();
+        });
         QObject::connect(count, &QSpinBox::valueChanged, &editor, [&](int) { rebuild(); });
         body->addWidget(new QLabel("Valor aberto é usado no obturador e em Outro. 'Programa' fica em 0 no controle por cor para não ativar o modo programa. Consulte a tabela DMX do aparelho."));
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
@@ -624,6 +744,53 @@ void ShowWorkspace::fixtures() {
             ++f.address;
         }
         if (editFixture(f)) commit(f, -1);
+    });
+    connect(importProfile, &QPushButton::clicked, &dialog, [&] {
+        QString path = QFileDialog::getOpenFileName(&dialog, "Importar perfil S0LE", {}, "Perfis S0LE (*.json)");
+        if (path.isEmpty()) return;
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            QMessageBox::warning(&dialog, "Perfil", "Não foi possível abrir o perfil."); return;
+        }
+        QJsonParseError parseError{};
+        QJsonObject root = QJsonDocument::fromJson(file.readAll(), &parseError).object();
+        QJsonArray channelsJson = root["channels"].toArray();
+        if (parseError.error != QJsonParseError::NoError || channelsJson.isEmpty()) {
+            QMessageBox::warning(&dialog, "Perfil", "Perfil inválido ou sem canais."); return;
+        }
+        std::vector<ShowChannel> channels;
+        for (const auto& value : channelsJson) {
+            QJsonObject channel = value.toObject();
+            QString role = channel["role"].toString(unknown);
+            if (!roles.contains(role)) role = unknown;
+            channels.push_back({role, qBound(0, channel["idle"].toInt(0), 255)});
+        }
+        ShowFixture f{id(), root["name"].toString("Perfil importado"), 1, channels};
+        for (; f.address + int(f.channels.size()) - 1 <= 512; ++f.address) {
+            bool free = true;
+            for (const auto& x : fixtures_)
+                if (f.address < x.address + int(x.channels.size())
+                    && f.address + int(f.channels.size()) > x.address) free = false;
+            if (free) break;
+        }
+        if (f.address + int(f.channels.size()) - 1 > 512) {
+            QMessageBox::warning(&dialog, "Perfil", "Não há espaço no universo DMX para este perfil."); return;
+        }
+        if (editFixture(f)) commit(f, -1);
+    });
+    connect(exportProfile, &QPushButton::clicked, &dialog, [&] {
+        int i = list->currentRow();
+        if (i < 0) { QMessageBox::information(&dialog, "Perfil", "Selecione um fixture para exportar."); return; }
+        QString path = QFileDialog::getSaveFileName(&dialog, "Exportar perfil", fixtures_[i].name + ".json", "Perfis S0LE (*.json)");
+        if (path.isEmpty()) return;
+        if (!path.endsWith(".json", Qt::CaseInsensitive)) path += ".json";
+        QJsonArray channels;
+        for (const auto& c : fixtures_[i].channels)
+            channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle}});
+        QJsonObject root{{"format","S0LE fixture profile"},{"version",1},{"name",fixtures_[i].name},{"channels",channels}};
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
+            QMessageBox::warning(&dialog, "Perfil", "Não foi possível exportar o perfil.");
     });
     connect(remove, &QPushButton::clicked, &dialog, [&] {
         int i = list->currentRow(); if (i < 0) return;

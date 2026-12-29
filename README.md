@@ -359,6 +359,63 @@ Referências
 
 ### Motor de efeitos revertido ao switch original - 30/12/2026
 
-- `tickImpl` volta a usar o switch hardcoded original (gain=4.0, casos 0-6, Bandas no default) sobre `primaryEffect()` — identico ao commit anterior a refatoracao dos efeitos parametrizados. Tipos 7-13 caem no default Bandas ate nova validacao.
+- `tickImpl` voltava a usar o switch hardcoded original (gain=4.0, casos 0-6, Bandas no default) sobre `primaryEffect()` — identico ao commit anterior a refatoracao dos efeitos parametrizados. Tipos 7-13 caiam no default Bandas ate nova validacao.
 - Exemplo `par-led-degrad-espectro`: PAR1/2 = Degrade (5), PAR3/5 = Bandas (0), PAR4 = Grave agudo (6) — config das 1:23 que funcionava.
 - Mantidas as correcoes: intensidade padrao 80%, sonda liberada ao fechar, retomada de audio, dimmer original, janela de efeitos fora da interface.
+
+### Unificacao do motor ativo de efeitos - 29/12/2026
+
+- `tickImpl` passou a consumir `combineEffectLayers`, eliminando o switch legado que fazia todos os tipos 7-13 cair em Bandas.
+- O ganho por fixture (`fxGain`) e a tonalidade (`fxTint`) agora sao aplicados no calculo ativo do tick; combinacao, pilha de camadas e limite de cinco efeitos permanecem centralizados no motor parametrizado.
+- O efeito Batida deixa de usar uma implementacao separada no tick. O crash historico ainda exige uma sessao real de estresse no Visual Studio/ASan para confirmar a causa raiz; o guard SEH existente permanece como defesa, mas nao substitui a correção da origem.
+- Nova suite CTest `effects_stress`: exercita 14 tipos de efeito, tres modos de combinacao e 15000 ciclos equivalentes a ticks em 40 ms.
+- Verificacao: Debug e Release compilados; CTest 8/8 passou em ambas as configuracoes.
+- Pendencias desta etapa: estresse com audio real e edicao de patch por dez minutos, PageHeap/ASan/WinDbg e validacao fisica dos efeitos.
+
+### Diagnostico de crash e estresse ASan - 29/12/2026
+
+- Foram encontrados dumps anteriores de `sole_app.exe` em `%LOCALAPPDATA%\CrashDumps` e nos diretorios temporarios de Procdump. Dois destes mostram `0xC0000005` de leitura em `sole_app.exe`, mas os builds/PDB nao correspondem de forma confiavel aos dumps. Portanto, stack trace e causa raiz nao foram confirmados.
+- O teste `effects_stress` passou em MSVC ASan Debug depois de provisionar manualmente o runtime de AddressSanitizer e as DLLs Qt. Esta foi a validacao do motor isolado, nao uma sessao live com captura WASAPI ou interface fisica.
+- A configuracao de ASan agora pode ser ativada opcionalmente por `SOLE_ENABLE_ASAN=ON`; a build normal permanece sem sanitizacao.
+
+### Gerenciamento de projetos - 29/12/2026
+
+- Salvar como adiciona automaticamente a extensao `.s0le.json` quando o usuario omite o sufixo.
+- Antes de sobrescrever um projeto, o app cria um backup junto ao arquivo no formato `<projeto>.s0le.json.bak-<timestamp>` e mantem os cinco backups mais recentes.
+- Projetos abertos e salvos com sucesso passam a constar em Arquivo -> Projetos recentes. Entradas inexistentes sao removidas automaticamente.
+- A abertura pelo menu recente usa o mesmo fluxo de validacao e confirmacao de alteracoes pendentes da abertura por arquivo.
+- Ao fechar, o app solicita salvar alteracoes, desarma o controle, encerra os overrides e a sonda, envia parada Art-Net quando confirmada, interrompe a captura WASAPI e fecha a interface USB.
+- O titulo da janela agora mostra projeto, estado da saida e estado da captura de audio a cada 250 ms.
+- Validacao fisica desta rotina e recuperacao de backups permanecem pendentes.
+
+### Fixtures, perfis e ocupação DMX - 29/12/2026
+
+- O editor de Fixtures e patch ganhou modelos iniciais para PAR LED RGBW 7 canais, PAR LED RGB 7 canais, MiniMen MMT155 9 canais e Moving Head generico.
+- O modelo PAR LED RGBW 7 canais preserva o mapa fisico validado do PAR4: C1 Dimmer, C2 Não identificado, C3 Programa, C4 Não identificado, C5 Vermelho, C6 Verde e C7 Estrobo.
+- Perfis podem ser exportados e importados como JSON separado do projeto nativo. O formato nativo continua exclusivamente `.s0le.json`.
+- O diálogo informa a ocupação atual do universo DMX e continua bloqueando endereços fora de 1-512 e sobreposições.
+- Importação valida o JSON, normaliza funções desconhecidas e encontra automaticamente um endereço livre antes de abrir o editor.
+- Os modelos RGB 7 canais e Moving Head genérico são hipóteses até confirmação pela sonda; nenhuma dedução adicional é declarada como validada.
+- Verificação: Debug, Release e ASan compilaram; CTest passou 8/8 em todas as configuracoes.
+- Pendências físicas: importação/exportação em uso real, 15 PARs/105 canais, seleção múltipla avançada e validação RDM.
+
+### Configuração central de áudio e cores - 29/12/2026
+
+- A análise LOW/MID/HI ganhou configuração central no núcleo: ganho por banda, ganho geral, suavização, limiar de strobe, AGC opcional, escala Linear/Raiz quadrada e intensidade Calm/Normal/Intense.
+- O painel Áudio expõe estes controles sem mostrar FFT ou parâmetros técnicos desnecessários na interface principal.
+- LOW/MID/HI possuem color picker, campo HEX e presets Cyberpunk, Warm Stage, Neon e Minimal. Nenhuma cor é obrigatória para o processamento de áudio.
+- Todas as configurações são persistidas no campo `audioConfig` do projeto `.s0le.json` e também em `QSettings` como configuração global.
+- Ao iniciar a captura WASAPI, o único objeto `AudioBands` recebe uma cópia da configuração; não há captura ou configuração duplicada.
+- O AGC está desativado por padrão. Os limites de ganho são 0,5-8,0 por banda e até 4,0 para o ganho geral.
+- Verificação: Debug, Release e ASan compilaram; CTest passou 8/8 em todas as configurações.
+- Validação física pendente: reação real de WASAPI, histerese, dispositivos Yamaha, percepção de cores e estresse prolongado com áudio.
+
+### Grade DMX e seleção múltipla - 29/12/2026
+
+- A planta 2D ganhou um toggle para `Modo Grade DMX`, desenhando referências dos canais 1-512 sobre a área existente sem enviar dados adicionais.
+- `Ctrl+clique` permite selecionar vários fixtures na planta e arrastá-los como conjunto.
+- O inspector ganhou ações para alinhar verticalmente ou horizontalmente e distribuir horizontalmente ou verticalmente fixtures selecionados.
+- Alinhamento e distribuição atualizam as posições persistidas X/Y do projeto existente.
+- O modo continua baseado em Qt/QPainter, sem dependência gráfica pesada ou OpenGL.
+- Pendências: snap configurável, pan/zoom dedicados, paleta de filtros/camadas e palco 3D com fallback gráfico.
+- Verificação: Debug, Release e ASan compilaram; CTest passou 8/8 em todas as configurações.

@@ -20,6 +20,9 @@ public:
     void setShowColors(const std::vector<QColor>& colors);
     void setAudioPreview(sole::BandLevels, bool active);
     bool toggleDemo();
+    bool toggleGridMode();
+    bool gridMode() const { return gridMode_; }
+    std::vector<QString> selectedIds() const { return selectedIds_; }
     std::function<void(QString)> onSelect;
     std::function<void(QString)> onMove;
 protected:
@@ -32,7 +35,8 @@ private:
     ShowWorkspace* workspace_ = nullptr;
     std::vector<QColor> colors_;
     QString selected_;
-    bool dragging_ = false, audio_ = false, demo_ = false;
+    std::vector<QString> selectedIds_;
+    bool dragging_ = false, audio_ = false, demo_ = false, gridMode_ = false;
     QRectF area() const;
     QPointF point(const ShowFixture&) const;
 };
