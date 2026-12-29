@@ -3,6 +3,7 @@
 #include "sole/audio-bands.hpp"
 #include "sole/artnet.hpp"
 #include "open-dmx.hpp"
+#include "effect-layer.hpp"
 #include <QColor>
 #include <QDialog>
 #include <QJsonObject>
@@ -22,7 +23,9 @@ struct ShowFixture {
     int address = 1;
     std::vector<ShowChannel> channels;
     int x = 500, y = 250, angle = 90;
-    int effect = 0;
+    std::vector<EffectLayer> effects;
+    int combine = FxAdd;
+    int primaryEffect() const { return effects.empty() ? 0 : effects.front().type; }
 };
 inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição", "Degradê", "Grave agudo"};
 struct ShowScene {

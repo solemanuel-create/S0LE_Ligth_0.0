@@ -67,6 +67,48 @@ QJsonObject encodeColors(const QMap<QString,QColor>& colors) {
 QColor scaled(QColor c, float scale) {
     return QColor(int(c.red()*scale), int(c.green()*scale), int(c.blue()*scale));
 }
+QJsonObject paramsToJson(const FxParams& p) {
+    return {{"gainLow",p.gainLow},{"gainMid",p.gainMid},{"gainHigh",p.gainHigh},
+            {"gain",p.gain},{"sensitivity",p.sensitivity},{"decayMs",p.decayMs},
+            {"speed",p.speed},{"depth",p.depth},{"saturation",p.saturation},
+            {"direction",p.direction},{"bassGain",p.bassGain},
+            {"colorA",p.colorA},{"colorB",p.colorB}};
+}
+float paramNum(const QJsonObject& o, const char* key, float fallback, float lo, float hi) {
+    return qBound(lo, float(o.value(QLatin1String(key)).toDouble(fallback)), hi);
+}
+FxParams paramsFromJson(const QJsonObject& o) {
+    FxParams p;
+    if (o.isEmpty()) return p;
+    p.gainLow = paramNum(o,"gainLow",p.gainLow,0,20); p.gainMid = paramNum(o,"gainMid",p.gainMid,0,20);
+    p.gainHigh = paramNum(o,"gainHigh",p.gainHigh,0,20); p.gain = paramNum(o,"gain",p.gain,0,20);
+    p.sensitivity = paramNum(o,"sensitivity",p.sensitivity,0,10);
+    p.decayMs = paramNum(o,"decayMs",p.decayMs,0,5000);
+    p.speed = paramNum(o,"speed",p.speed,0,8); p.depth = paramNum(o,"depth",p.depth,0,2);
+    p.saturation = paramNum(o,"saturation",p.saturation,0,1);
+    p.direction = o.value("direction").toInt(p.direction) < 0 ? -1 : 1;
+    p.bassGain = paramNum(o,"bassGain",p.bassGain,0,40);
+    p.colorA = o.value("colorA").toInt(p.colorA); p.colorB = o.value("colorB").toInt(p.colorB);
+    return p;
+}
+QJsonArray layersToJson(const std::vector<EffectLayer>& layers) {
+    QJsonArray a;
+    for (const auto& l : layers)
+        a.append(QJsonObject{{"type",l.type},{"params",paramsToJson(l.p)}});
+    return a;
+}
+std::vector<EffectLayer> layersFromJson(const QJsonArray& a) {
+    std::vector<EffectLayer> out;
+    for (const auto& v : a) {
+        if (out.size() >= size_t(kMaxFxLayers)) break;
+        auto o = v.toObject();
+        EffectLayer l;
+        l.type = qBound(0, o["type"].toInt(0), kFxTypeCount - 1);
+        l.p = paramsFromJson(o["params"].toObject());
+        out.push_back(l);
+    }
+    return out;
+}
 }
 
 ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
@@ -97,6 +139,7 @@ void ShowWorkspace::defaults() {
         const auto& map = i < 2 ? rgbw9 : (i == 3 ? rgbw7 : rgb7);
         for (std::size_t c = 0; c < f.channels.size() && c < map.size(); ++c)
             f.channels[c].role = map[c];
+        f.effects = {{0, FxParams{}}}; f.combine = FxAdd;
         f.x = 160 + i * 170; f.y = 240;
         fixtures_.push_back(f);
     }
@@ -146,7 +189,8 @@ void ShowWorkspace::saveProject(bool saveAs) {
         QJsonArray channels;
         for (const auto& c : f.channels) channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle}});
         fixtures.append(QJsonObject{{"id",f.id},{"name",f.name},{"address",f.address},{"channels",channels},
-                                    {"x",f.x},{"y",f.y},{"angle",f.angle},{"effect",f.effect}});
+                                    {"x",f.x},{"y",f.y},{"angle",f.angle},{"effect",f.primaryEffect()},
+                                    {"combine",f.combine},{"effects",layersToJson(f.effects)}});
     }
     for (const auto& s : scenes_) {
         QJsonObject colors;
@@ -274,7 +318,10 @@ void ShowWorkspace::openProject() {
         f.id = o["id"].toString(); f.name = o["name"].toString(); f.address = o["address"].toInt();
         f.x = qBound(0, o["x"].toInt(500), 1000); f.y = qBound(0, o["y"].toInt(240), 1000);
         f.angle = qBound(0, o["angle"].toInt(90), 359);
-        f.effect = qBound(0, o["effect"].toInt(0), int(audioEffects.size()) - 1);
+        f.combine = qBound(0, o["combine"].toInt(0), 2);
+        f.effects = layersFromJson(o["effects"].toArray());
+        if (f.effects.empty())
+            f.effects = {{qBound(0, o["effect"].toInt(0), kFxTypeCount - 1), FxParams{}}};
         if (f.id.isEmpty() || ids.contains(f.id) || f.name.isEmpty()) valid = false;
         ids[f.id] = true;
         for (const auto& cv : o["channels"].toArray()) {
@@ -441,61 +488,30 @@ void ShowWorkspace::tickImpl() {
     if (probeFixture_ < 0 && audioFollow_ && !audioRunning_()) colors_.clear();
     if (probeFixture_ < 0 && audioFollow_ && audioRunning_()) {
         auto b = levels_();
-        constexpr float gain = 4.0f;
         colors_.clear();
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const int count = int(fixtures_.size());
+        auto hasDegrade = [](const ShowFixture& f) {
+            return std::any_of(f.effects.begin(), f.effects.end(),
+                               [](const EffectLayer& l) { return l.type == 5; });
+        };
         int gradCount = 0;
-        for (const auto& f : fixtures_) gradCount += f.effect == 5;
+        for (const auto& f : fixtures_) gradCount += hasDegrade(f);
         static const bool tickDbg = std::getenv("SOLE_TICK_DEBUG") != nullptr;
         if (tickDbg)
             std::fprintf(stderr, "[tick] n=%d cap=%lld data=%p\n", count,
                          (long long)fixtures_.capacity(), (const void*)fixtures_.data());
+        int gradRank = 0;
         for (int i = 0; i < count; ++i) {
             if (tickDbg)
                 std::fprintf(stderr, "[tick] i=%d fx=%p effect=%d\n", i,
-                             (const void*)&fixtures_[i], fixtures_[i].effect);
-            int r = 0, g = 0, bl = 0;
-            switch (fixtures_[i].effect) {
-            case 1: {
-                int v = qBound(0, int((b.low + b.mid + b.high) * gain * 85), 255);
-                r = v; g = v * 2 / 3; bl = v; break;
-            }
-            case 2: {
-                int v = qBound(0, int(b.low * gain * 255), 255);
-                r = v; bl = v / 4; break;
-            }
-            case 3: {
-                int v = qBound(0, int((0.30f + (b.mid + b.high) * gain * 0.70f) * 255), 255);
-                QColor c = QColor::fromHsv(int((now / 30 + i * 50) % 360), 255, v);
-                r = c.red(); g = c.green(); bl = c.blue(); break;
-            }
-            case 4: {
-                int step = count ? int(now / 110) % count : 0;
-                int v = i == step ? qBound(0, int((b.low + b.mid) * gain * 255), 255) : 0;
-                r = v; bl = qMin(255, v * 2 / 3); break;
-            }
-            case 5: {
-                int rank = 0;
-                for (int j = 0; j < i; ++j) rank += fixtures_[j].effect == 5;
-                float t = gradCount > 1 ? float(rank) / float(gradCount - 1) : 0.5f;
-                float m = std::clamp((b.low * 0.7f + b.mid + b.high * 1.2f) * 1.4f, 0.0f, 1.0f);
-                r = int((255.f + (70.f - 255.f) * t) * m);
-                g = int((20.f + (185.f - 20.f) * t) * m);
-                bl = int((25.f + (255.f - 25.f) * t) * m);
-                break;
-            }
-            case 6: {
-                int v = qBound(0, int(b.low * 3000), 255);
-                r = v; g = v * 2 / 5; bl = v / 10; break;
-            }
-            default:
-                r = qMin(255, int(b.low * gain * 255 + b.high * gain * 110));
-                bl = qMin(255, int(b.mid * gain * 160 + b.high * gain * 255));
-            }
+                             (const void*)&fixtures_[i], fixtures_[i].primaryEffect());
+            const int myRank = hasDegrade(fixtures_[i]) ? gradRank++ : 0;
+            FxRgb c = combineEffectLayers(fixtures_[i].effects, fixtures_[i].combine, b,
+                                          now, i, count, myRank, gradCount);
             if (tickDbg) std::fprintf(stderr, "[tick] i=%d id-touch\n", i);
-            colors_[fixtures_[i].id] = scaled(QColor(r, g, bl), master);
+            colors_[fixtures_[i].id] = scaled(QColor(c.r, c.g, c.b), master);
         }
     }
     std::vector<QColor> preview;

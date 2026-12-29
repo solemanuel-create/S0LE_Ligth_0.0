@@ -159,7 +159,8 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
         if (!current()) return;
         auto f=*current(); f.name=name_->text().trimmed(); f.address=address_->value();
         f.channels.resize(count_->value()); f.x=x_->value(); f.y=y_->value(); f.angle=angle_->value();
-        f.effect=effect_->currentIndex();
+        f.effects.assign(1, EffectLayer{effect_->currentIndex(), FxParams{}});
+        f.combine = FxAdd;
         QString error;
         if (!workspace_.updateVisual(f,&error)) { status_->setText(error); return; }
         load(); status_->setText("Propriedades aplicadas.");
@@ -203,7 +204,7 @@ void CompositionInspector::load() {
     if (!f) { name_->clear(); status_->setText("Selecione ou adicione um aparelho."); return; }
     name_->setText(f->name); address_->setValue(f->address); count_->setValue(int(f->channels.size()));
     x_->setValue(f->x); y_->setValue(f->y); angle_->setValue(f->angle);
-    effect_->setCurrentIndex(f->effect);
+    effect_->setCurrentIndex(f->primaryEffect());
     auto values=workspace_.rawValues(selected_);
     channels_->setRowCount(int(f->channels.size()));
     for (int i=0;i<int(f->channels.size());++i) {
