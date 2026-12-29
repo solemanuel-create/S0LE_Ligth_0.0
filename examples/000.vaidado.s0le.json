@@ -1,0 +1,351 @@
+{
+    "audioDevice": "{0.0.1.00000000}.{c6f2645c-56bb-4e7e-9da2-236f7f38f800}",
+    "fixtures": [
+        {
+            "address": 1,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Branco"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Estrobo"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "combine": 0,
+            "effect": 0,
+            "effects": [
+                {
+                    "params": {
+                        "bassGain": 11.800000190734863,
+                        "colorA": 0,
+                        "colorB": 0,
+                        "decayMs": 0,
+                        "depth": 1,
+                        "direction": 1,
+                        "gain": 4,
+                        "gainHigh": 4,
+                        "gainLow": 4,
+                        "gainMid": 4,
+                        "mode": 0,
+                        "saturation": 1,
+                        "sensitivity": 1,
+                        "speed": 1
+                    },
+                    "type": 0
+                }
+            ],
+            "fxGain": 1,
+            "id": "7bc724c5-9793-407d-aae1-1021fcbf145d",
+            "name": "MiniMen MMT155 / 1",
+            "tint": "ffffff",
+            "x": 160,
+            "y": 240
+        },
+        {
+            "address": 17,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Branco"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Estrobo"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "combine": 0,
+            "effect": 0,
+            "effects": [
+                {
+                    "params": {
+                        "bassGain": 11.800000190734863,
+                        "colorA": 0,
+                        "colorB": 0,
+                        "decayMs": 0,
+                        "depth": 1,
+                        "direction": 1,
+                        "gain": 4,
+                        "gainHigh": 4,
+                        "gainLow": 4,
+                        "gainMid": 4,
+                        "mode": 0,
+                        "saturation": 1,
+                        "sensitivity": 1,
+                        "speed": 1
+                    },
+                    "type": 0
+                }
+            ],
+            "fxGain": 1,
+            "id": "fbbcb1e2-f068-4f17-a82c-269d5e2681ae",
+            "name": "MiniMen MMT155 / 2",
+            "tint": "ffffff",
+            "x": 330,
+            "y": 240
+        },
+        {
+            "address": 33,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "combine": 0,
+            "effect": 0,
+            "effects": [
+                {
+                    "params": {
+                        "bassGain": 11.800000190734863,
+                        "colorA": 0,
+                        "colorB": 0,
+                        "decayMs": 0,
+                        "depth": 1,
+                        "direction": 1,
+                        "gain": 4,
+                        "gainHigh": 4,
+                        "gainLow": 4,
+                        "gainMid": 4,
+                        "mode": 0,
+                        "saturation": 1,
+                        "sensitivity": 1,
+                        "speed": 1
+                    },
+                    "type": 0
+                }
+            ],
+            "fxGain": 1,
+            "id": "f281b456-0007-4e5e-8c93-6d977acde0d4",
+            "name": "PAR LED RGB / 3",
+            "tint": "ffffff",
+            "x": 500,
+            "y": 240
+        },
+        {
+            "address": 49,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Programa"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Estrobo"
+                }
+            ],
+            "combine": 0,
+            "effect": 0,
+            "effects": [
+                {
+                    "params": {
+                        "bassGain": 11.800000190734863,
+                        "colorA": 0,
+                        "colorB": 0,
+                        "decayMs": 0,
+                        "depth": 1,
+                        "direction": 1,
+                        "gain": 4,
+                        "gainHigh": 4,
+                        "gainLow": 4,
+                        "gainMid": 4,
+                        "mode": 0,
+                        "saturation": 1,
+                        "sensitivity": 1,
+                        "speed": 1
+                    },
+                    "type": 0
+                }
+            ],
+            "fxGain": 1,
+            "id": "d2ea10c1-9a74-44d9-af3e-701bde8dd1e8",
+            "name": "PAR LED RGBW / 4",
+            "tint": "ffffff",
+            "x": 670,
+            "y": 240
+        },
+        {
+            "address": 65,
+            "angle": 90,
+            "channels": [
+                {
+                    "idle": 0,
+                    "role": "Dimmer"
+                },
+                {
+                    "idle": 0,
+                    "role": "Vermelho"
+                },
+                {
+                    "idle": 0,
+                    "role": "Verde"
+                },
+                {
+                    "idle": 0,
+                    "role": "Azul"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                },
+                {
+                    "idle": 0,
+                    "role": "Não identificado"
+                }
+            ],
+            "combine": 0,
+            "effect": 0,
+            "effects": [
+                {
+                    "params": {
+                        "bassGain": 11.800000190734863,
+                        "colorA": 0,
+                        "colorB": 0,
+                        "decayMs": 0,
+                        "depth": 1,
+                        "direction": 1,
+                        "gain": 4,
+                        "gainHigh": 4,
+                        "gainLow": 4,
+                        "gainMid": 4,
+                        "mode": 0,
+                        "saturation": 1,
+                        "sensitivity": 1,
+                        "speed": 1
+                    },
+                    "type": 0
+                }
+            ],
+            "fxGain": 1,
+            "id": "4273fdfd-58d8-4068-a7f2-09da8effa63b",
+            "name": "PAR LED RGB / 5",
+            "tint": "ffffff",
+            "x": 840,
+            "y": 240
+        }
+    ],
+    "liveColors": {
+        "4273fdfd-58d8-4068-a7f2-09da8effa63b": "#3d0064",
+        "7bc724c5-9793-407d-aae1-1021fcbf145d": "#3d0064",
+        "d2ea10c1-9a74-44d9-af3e-701bde8dd1e8": "#3d0064",
+        "f281b456-0007-4e5e-8c93-6d977acde0d4": "#3d0064",
+        "fbbcb1e2-f068-4f17-a82c-269d5e2681ae": "#3d0064"
+    },
+    "liveLevels": {
+    },
+    "liveValues": {
+    },
+    "provisionalDemo": false,
+    "scenes": [
+    ],
+    "version": 1
+}
