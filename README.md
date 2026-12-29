@@ -340,3 +340,8 @@ Referências
 - **Correcao**: fechar o painel da sonda (botao Sonda ou X) agora executa `seqStop()` + `clearProbe()`, devolvendo o controle ao espetaculo; `defaults()` tambem limpa o estado de sonda.
 - **Recuperacao imediata em versoes antigas**: clicar em "Parada segura" uma vez limpa a sonda presa.
 - **Verificacao**: sole_app compilado em Release.
+
+### Reversao do dimmer sincrono - 30/12/2026
+
+- O dimmer volta ao comportamento original (`lit ? 255 : 0`) apos relato de saida sem reacao. O efeito visual de "dimmer respirando" pode ser reintroduzido depois com validacao fisica.
+- Importante: usar sempre `build/vs2026-v145/Release/sole_app.exe` — copias antigas (`sole_app_check.exe` de builds anteriores, Debug desatualizado) nao tem as correcoes. `sole_app_check.exe` foi atualizado para a mesma build.
