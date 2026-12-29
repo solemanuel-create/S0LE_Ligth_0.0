@@ -465,36 +465,53 @@ void ShowWorkspace::tickImpl() {
         audioFollow_ = true;
         auto b = levels_();
         colors_.clear();
+        constexpr float gain = 4.0f;
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const int count = int(fixtures_.size());
-        auto hasDegrade = [](const ShowFixture& f) {
-            return std::any_of(f.effects.begin(), f.effects.end(),
-                               [](const EffectLayer& l) { return l.type == 5; });
-        };
         int gradCount = 0;
-        for (const auto& f : fixtures_) gradCount += hasDegrade(f);
-        static const bool tickDbg = std::getenv("SOLE_TICK_DEBUG") != nullptr;
-        if (tickDbg)
-            std::fprintf(stderr, "[tick] n=%d cap=%lld data=%p\n", count,
-                         (long long)fixtures_.capacity(), (const void*)fixtures_.data());
+        for (const auto& f : fixtures_) gradCount += f.primaryEffect() == 5;
         int gradRank = 0;
         for (int i = 0; i < count; ++i) {
-            if (tickDbg)
-                std::fprintf(stderr, "[tick] i=%d fx=%p effect=%d\n", i,
-                             (const void*)&fixtures_[i], fixtures_[i].primaryEffect());
-            const int myRank = hasDegrade(fixtures_[i]) ? gradRank++ : 0;
-            FxRgb c = combineEffectLayers(fixtures_[i].effects, fixtures_[i].combine, b,
-                                          now, i, count, myRank, gradCount);
-            const auto& fx = fixtures_[i];
-            unsigned t = fx.fxTint;
-            float g = fx.fxGain;
-            int tr = int(((t >> 16) & 255) * g / 255.f), tg = int(((t >> 8) & 255) * g / 255.f),
-                tb = int((t & 255) * g / 255.f);
-            c.r = qMin(255, c.r * tr / 255); c.g = qMin(255, c.g * tg / 255);
-            c.b = qMin(255, c.b * tb / 255);
-            if (tickDbg) std::fprintf(stderr, "[tick] i=%d id-touch\n", i);
-            colors_[fixtures_[i].id] = scaled(QColor(c.r, c.g, c.b), master);
+            const auto& f = fixtures_[i];
+            int r = 0, g = 0, bl = 0;
+            switch (f.primaryEffect()) {
+            case 1: {
+                int v = qBound(0, int((b.low + b.mid + b.high) * gain * 85), 255);
+                r = v; g = v * 2 / 3; bl = v; break;
+            }
+            case 2: {
+                int v = qBound(0, int(b.low * gain * 255), 255);
+                r = v; bl = v / 4; break;
+            }
+            case 3: {
+                int v = qBound(0, int((0.30f + (b.mid + b.high) * gain * 0.70f) * 255), 255);
+                QColor c = QColor::fromHsv(int((now / 30 + i * 50) % 360), 255, v);
+                r = c.red(); g = c.green(); bl = c.blue(); break;
+            }
+            case 4: {
+                int step = count ? int(now / 110) % count : 0;
+                int v = i == step ? qBound(0, int((b.low + b.mid) * gain * 255), 255) : 0;
+                r = v; bl = qMin(255, v * 2 / 3); break;
+            }
+            case 5: {
+                int myRank = f.primaryEffect() == 5 ? gradRank++ : 0;
+                float t = gradCount > 1 ? float(myRank) / float(gradCount - 1) : 0.5f;
+                float m = std::clamp((b.low * 0.7f + b.mid + b.high * 1.2f) * 1.4f, 0.0f, 1.0f);
+                r = int((255.f + (70.f - 255.f) * t) * m);
+                g = int((20.f + (185.f - 20.f) * t) * m);
+                bl = int((25.f + (255.f - 25.f) * t) * m);
+                break;
+            }
+            case 6: {
+                int v = qBound(0, int(b.low * 3000), 255);
+                r = v; g = v * 2 / 5; bl = v / 10; break;
+            }
+            default:
+                r = qMin(255, int(b.low * gain * 255 + b.high * gain * 110));
+                bl = qMin(255, int(b.mid * gain * 160 + b.high * gain * 255));
+            }
+            colors_[f.id] = scaled(QColor(r, g, bl), master);
         }
     }
     std::vector<QColor> preview;

@@ -356,3 +356,9 @@ Referências
 
 - Por decisao do usuario, o acesso a janela flutuante de efeitos foi removido (menu "Efeitos", item "Efeitos reativos" no Espetaculo e modulo "Efeitos" em Paineis). Os arquivos `effects-window.*` permanecem no codigo para reativacao futura; o motor de camadas e a persistencia JSON seguem ativos — o inspector "Efeito de audio" continua funcionando por fixture.
 - Mantidas as correcoes: intensidade padrao 80%, saida da sonda ao fechar painel, retomada de audio ao abrir projeto, dimmer original.
+
+### Motor de efeitos revertido ao switch original - 30/12/2026
+
+- `tickImpl` volta a usar o switch hardcoded original (gain=4.0, casos 0-6, Bandas no default) sobre `primaryEffect()` — identico ao commit anterior a refatoracao dos efeitos parametrizados. Tipos 7-13 caem no default Bandas ate nova validacao.
+- Exemplo `par-led-degrad-espectro`: PAR1/2 = Degrade (5), PAR3/5 = Bandas (0), PAR4 = Grave agudo (6) — config das 1:23 que funcionava.
+- Mantidas as correcoes: intensidade padrao 80%, sonda liberada ao fechar, retomada de audio, dimmer original, janela de efeitos fora da interface.

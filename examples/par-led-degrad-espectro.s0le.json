@@ -43,18 +43,11 @@
     }
    ],
    "combine": 0,
-   "effect": 8,
+   "effect": 5,
    "effects": [
     {
-     "type": 8,
-     "params": {
-      "gain": 10.0,
-      "sensitivity": 2.0,
-      "speed": 0.5,
-      "mode": 2,
-      "colorA": 3381759,
-      "colorB": 16711680
-     }
+     "type": 5,
+     "params": {}
     }
    ],
    "id": "par-1",
@@ -106,18 +99,11 @@
     }
    ],
    "combine": 0,
-   "effect": 8,
+   "effect": 5,
    "effects": [
     {
-     "type": 8,
-     "params": {
-      "gain": 10.0,
-      "sensitivity": 2.0,
-      "speed": 0.5,
-      "mode": 2,
-      "colorA": 3381759,
-      "colorB": 16711680
-     }
+     "type": 5,
+     "params": {}
     }
    ],
    "id": "par-2",
@@ -161,18 +147,11 @@
     }
    ],
    "combine": 0,
-   "effect": 8,
+   "effect": 0,
    "effects": [
     {
-     "type": 8,
-     "params": {
-      "gain": 10.0,
-      "sensitivity": 2.0,
-      "speed": 0.5,
-      "mode": 2,
-      "colorA": 16711680,
-      "colorB": 3381759
-     }
+     "type": 0,
+     "params": {}
     }
    ],
    "id": "par-3",
@@ -264,18 +243,11 @@
     }
    ],
    "combine": 0,
-   "effect": 8,
+   "effect": 0,
    "effects": [
     {
-     "type": 8,
-     "params": {
-      "gain": 10.0,
-      "sensitivity": 2.0,
-      "speed": 0.5,
-      "mode": 2,
-      "colorA": 16711680,
-      "colorB": 3381759
-     }
+     "type": 0,
+     "params": {}
     }
    ],
    "id": "par-5",
