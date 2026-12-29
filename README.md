@@ -678,3 +678,11 @@ O áudio é usado exclusivamente para efeitos reativos automáticos.
 4. **Live levels vs. Faders** — Os `liveLevels` (0-100%) controlam a intensidade global persistida no projeto. Os faders de frequência são controles em tempo real que não substituem o live levels, mas o complementam.
 
 ---
+### Papel "Programa" e mapa validado do PAR 4 - 29/12/2026
+
+- **Correção de bug**: o papel de canal `"Programa"` foi adicionado à lista de funções do app (`roles` em `ShowWorkspace`). Os três exemplos validados (`par-led-mmt155-validado`, `par-led-degrad-espectro`, `par-led-degrad-novo`) usam esse papel no canal 3 do PAR 4, mas o app não o reconhecia — `openProject` rejeitava todos com "Projeto inválido ou patch sobreposto". Agora os exemplos abrem normalmente.
+- **`defaults()` com mapa validado**: o PAR 4 passa a nascer com a ordem confirmada pela sonda (Dimmer / Não identificado / Programa / Não identificado / Vermelho / Verde / Estrobo) em vez da hipótese Dimmer-R-G-B-W. `prepareDemo` não sobrescreve mais os canais e seu aviso foi atualizado para o mapa validado.
+- **`mapped()` relaxado**: passa a exigir ao menos um papel de cor (Vermelho/Verde/Azul/Branco) em vez de R+G+B obrigatórios. O PAR 4, que não tem Azul/Branco confirmados, volta a emitir pelos canais validados (Vermelho/Verde) no controle por cor e nos efeitos de áudio, em vez de ficar apagado.
+- **Canal "Programa" travado em 0** no controle por cor (cores, cenas e efeitos de áudio) para não ativar o modo programa do aparelho; pode ser acionado por valores DMX diretos ou pela sonda. A nota do editor de canais foi atualizada.
+- **CTest ampliado**: `par_profile_degrad_espectro` e `par_profile_degrad_novo` adicionados, cobrindo os três exemplos validados.
+- **Verificação**: Debug e Release compilados no preset `vs2026`; CTest 7/7 nas duas configurações. A abertura dos exemplos dentro do app (Arquivo → Abrir) e a saída física do PAR 4 ainda requerem validação manual/em hardware — até aqui tudo foi verificado em simulação.

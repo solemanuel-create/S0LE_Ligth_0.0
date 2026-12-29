@@ -37,7 +37,8 @@ namespace {
 const QString unknown = "Não identificado";
 const QString red = "Vermelho", green = "Verde", blue = "Azul", white = "Branco";
 const QString dimmer = "Dimmer", shutter = "Obturador", strobo = "Estrobo", other = "Outro";
-const QStringList roles{unknown, red, green, blue, white, dimmer, shutter, strobo, other};
+const QString programa = "Programa";
+const QStringList roles{unknown, red, green, blue, white, dimmer, shutter, strobo, programa, other};
 QString id() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QPushButton* button(QHBoxLayout* row, const QString& text) {
     auto* b = new QPushButton(text); row->addWidget(b); return b;
@@ -86,7 +87,7 @@ void ShowWorkspace::defaults() {
     faderLevels_.clear(); probeFixture_ = -1;
     const std::array<QString, 9> rgbw9{dimmer, red, green, blue, white, unknown, strobo, unknown, unknown};
     const std::array<QString, 9> rgb7{dimmer, red, green, blue, unknown, unknown, unknown, unknown, unknown};
-    const std::array<QString, 9> rgbw7{dimmer, red, green, blue, white, unknown, unknown, unknown, unknown};
+    const std::array<QString, 9> rgbw7{dimmer, unknown, programa, unknown, red, green, strobo, unknown, unknown};
     for (int i = 0; i < 5; ++i) {
         const auto& plan = sole::parPlan[std::size_t(i)];
         ShowFixture f;
@@ -104,19 +105,12 @@ void ShowWorkspace::defaults() {
 bool ShowWorkspace::prepareDemo() {
     if (!discardAllowed()) return false;
     if (QMessageBox::question(parent_, "Preparar demonstração",
-        "Criar cinco PARs com canais provisórios? Nos MiniMen MMT155, o mapa usa Dimmer, R, G, B, W e "
-        "Estrobo provável no canal 7. Nos demais PARs, a hipótese é Dimmer, R, G, B e W nos RGBW. A ordem precisa "
-        "de validação física. Canais desconhecidos podem acionar efeitos.",
+        "Criar cinco PARs com o mapa validado pela sonda? MiniMen MMT155: Dimmer, R, G, B, W e "
+        "Estrobo no canal 7. PAR 4: Dimmer, Programa no canal 3, Vermelho, Verde e Estrobo. "
+        "PARs 3 e 5: Dimmer, R, G, B. Canais não identificados ficam sem função.",
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
     blackout(); dmx_.close(); outputEnabled_ = false; defaults();
     provisionalDemo_ = true;
-    for (int i=0; i<int(fixtures_.size()); ++i) {
-        auto& f=fixtures_[i];
-        f.channels[0]={dimmer,0}; f.channels[1]={red,0};
-        f.channels[2]={green,0}; f.channels[3]={blue,0};
-        if (i==0 || i==1 || i==3) f.channels[4]={white,0};
-        if (i < 2 && f.channels.size() > 6) f.channels[6]={strobo,0};
-    }
     for (const auto& entry : std::vector<std::pair<QString,QColor>>{
             {"LOW / Vermelho",QColor(180,0,0)}, {"MID / Azul",QColor(0,0,180)},
             {"HI / Violeta",QColor(105,0,180)}}) {
@@ -325,7 +319,7 @@ bool ShowWorkspace::mapped(const ShowFixture& f) const {
     auto has = [&](const QString& role) {
         return std::any_of(f.channels.begin(), f.channels.end(), [&](const auto& c) { return c.role == role; });
     };
-    return has(red) && has(green) && has(blue);
+    return has(red) || has(green) || has(blue) || has(white);
 }
 sole::DmxFrame ShowWorkspace::frame() const {
     if (probeActive_) return probeFrame_;
@@ -518,7 +512,7 @@ void ShowWorkspace::fixtures() {
         };
         rebuild();
         QObject::connect(count, &QSpinBox::valueChanged, &editor, [&](int) { rebuild(); });
-        body->addWidget(new QLabel("Valor aberto é usado no obturador e em Outro. Consulte a tabela DMX do aparelho."));
+        body->addWidget(new QLabel("Valor aberto é usado no obturador e em Outro. 'Programa' fica em 0 no controle por cor para não ativar o modo programa. Consulte a tabela DMX do aparelho."));
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
         body->addWidget(buttons);
         QObject::connect(buttons, &QDialogButtonBox::rejected, &editor, &QDialog::reject);

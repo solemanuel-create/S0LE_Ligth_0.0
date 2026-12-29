@@ -48,6 +48,12 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME par_profile COMMAND sole_par_profile_tests
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME par_profile_degrad_espectro COMMAND sole_par_profile_tests
+             ${CMAKE_CURRENT_SOURCE_DIR}/examples/par-led-degrad-espectro.s0le.json
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME par_profile_degrad_novo COMMAND sole_par_profile_tests
+             ${CMAKE_CURRENT_SOURCE_DIR}/examples/par-led-degrad-novo.s0le.json
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
 endif()
 
