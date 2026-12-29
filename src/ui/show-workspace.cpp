@@ -463,7 +463,10 @@ void ShowWorkspace::tickImpl() {
         probeFixture_ = -1; dmx_.frame({});
     }
     if (probeFixture_ < 0 && audioFollow_ && !audioRunning_()) colors_.clear();
-    if (probeFixture_ < 0 && audioFollow_ && audioRunning_()) {
+    if (probeFixture_ < 0 && audioRunning_()) {
+        // O áudio é a fonte: com captura ativa, os efeitos reativos comandam
+        // sempre — cliques manuais anteriores não podem deixar a saída muda.
+        audioFollow_ = true;
         auto b = levels_();
         colors_.clear();
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;

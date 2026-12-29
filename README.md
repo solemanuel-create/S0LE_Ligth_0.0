@@ -321,3 +321,9 @@ Referências
 - **Exemplo afinado para uso real**: PARs 1/2 em Gradiente vermelho `(255,0,0)` → azul `(51,153,255)`, speed 0.5, modo vai-e-volta, parâmetros idênticos; PAR 4 em Grave agudo com `bassGain=7` e `sensitivity=1.2` (mais range dinâmico para o dimmer sincrônico com os LOWs); PARs 3/5 permanecem em Bandas.
 - **Nota de uso**: os efeitos reativos só aparecem com o áudio capturando — painel Áudio → "Iniciar sincronização local" — e saída armada.
 - **Verificação**: Debug e Release compilados; 5/5 testes nas duas configurações; projeto reaberto confirmando Gradiente no inspector.
+
+### Correcao: efeitos reativos nao podem ficar mudos - 30/12/2026
+
+- **Causa**: qualquer interacao manual (cor do fixture, cena, valores DMX) desligava `audioFollow_` permanentemente; com audio capturando, as cores reativas deixavam de ser calculadas e a saida ficava preta sem aviso.
+- **Correcao**: com a captura de audio ativa, os efeitos reativos comandam sempre (`audioFollow_` volta a `true` a cada tick). Cores/valores manuais so valem com o audio parado; overrides DMX da sonda continuam tendo precedencia em `frame()`.
+- **Verificacao**: Debug e Release compilados; 7/7 testes nas duas configuracoes.
