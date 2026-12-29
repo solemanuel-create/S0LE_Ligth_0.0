@@ -306,3 +306,10 @@ Referências
 - **Janela flutuante "S0LE_Ligth — Efeitos Reativos"** (Espetáculo → Efeitos reativos… ou Painéis → Efeitos): biblioteca com checkbox Ativo (máx. 5, aviso ao tentar o 6º), parâmetros por efeito (sliders), preview ao vivo com as bandas atuais, seleção de fixtures de destino, combinação/tonalidade/fator na aba Cores e presets nomeados persistidos em QSettings.
 - **Guia de uso**: seção 6 reescrita documentando a janela e os 14 efeitos com parâmetros e exemplos práticos.
 - **Verificação**: Debug e Release compilados; 5/5 suítes de teste passando nas duas configurações; janela aberta e projeto exemplo carregado em smoke test. Varredura/Círculo (pan/tilt) ficam pendentes — exigem papéis de canal Pan/Tilt que ainda não existem no patch.
+
+### Ajustes de UX: tema escuro, menu Efeitos e PARs 1/2 em Gradiente - 30/12/2026
+
+- **Janela Efeitos Reativos com tema escuro**: fundo preto (#070c12), texto branco, sliders/abas/listas estilizados — coerente com o visual do app.
+- **Menu "Efeitos" na barra de menus**: acesso direto a "Efeitos reativos…" e "Faders por aparelho…" (além do Painéis ▾ e do menu Espetáculo).
+- **PARs 1 e 2 do exemplo em Gradiente temporal**: ambos com o efeito Gradiente (tipo 8), Cor A=vermelho → Cor B=azul claro, parâmetros idênticos — transição suave sincronizada ao áudio em vez do degradê espacial (que deixava um PAR vermelho e outro azul).
+- **Verificação**: Debug e Release compilados; 5/5 testes nas duas configurações; projeto reaberto no app confirmando "Gradiente" no inspector e o menu Efeitos na barra.

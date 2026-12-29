@@ -459,6 +459,11 @@ int main(int argc, char** argv) {
                      [&] { workspace.scenes(); });
     QObject::connect(showMenu->addAction("Efeitos reativos…"), &QAction::triggered, &window,
                      [&] { place(fxWindow, menuButton); });
+    auto* fxMenu = window.menuBar()->addMenu("Efeitos");
+    QObject::connect(fxMenu->addAction("Efeitos reativos…"), &QAction::triggered, &window,
+                     [&] { place(fxWindow, menuButton); });
+    QObject::connect(fxMenu->addAction("Faders por aparelho…"), &QAction::triggered, &window,
+                     [&] { place(faderPanel, faderButton); faderStrip->refresh(); });
     QObject::connect(showMenu->addAction("Seguir áudio"), &QAction::triggered, &window,
                      [&] { workspace.followAudio(); });
     QObject::connect(showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…"), &QAction::triggered, &window, [&] {
