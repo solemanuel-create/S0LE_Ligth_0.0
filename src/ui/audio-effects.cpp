@@ -64,6 +64,7 @@ FxRgb evalEffectLayer(int type, const FxParams& p, const sole::BandLevels& b,
         float t = std::fmod(nowMs * 0.0001 * p.speed + index * 0.13, 1.0);
         if (t < 0) t += 1;
         if (p.mode == 1) t = 0.5f - 0.5f * std::cos(3.14159265f * t);
+        if (p.mode == 2) t = t < 0.5f ? t * 2.0f : 2.0f - t * 2.0f;
         int a = p.colorA ? p.colorA : 0xE02020;
         int d = p.colorB ? p.colorB : 0x40B0FF;
         auto mix = [&](int sh) {

@@ -354,7 +354,7 @@ void EffectsWindow::rebuildParams() {
         }
         if (selectedType_ == 8) {
             auto* mode = new QComboBox;
-            mode->addItems({"Transição linear", "Transição senoidal"});
+            mode->addItems({"Transição linear", "Transição senoidal", "Vai e volta"});
             mode->setCurrentIndex(layer.p.mode);
             form->addRow("Modo", mode);
             connect(mode, &QComboBox::currentIndexChanged, this, [this, &layer](int i) {

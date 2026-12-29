@@ -366,7 +366,11 @@ sole::DmxFrame ShowWorkspace::frame() const {
                 else if (ch.role == green) value = color.green() - w;
                 else if (ch.role == blue) value = color.blue() - w;
                 else if (ch.role == white) value = w;
-                else if (ch.role == dimmer) value = lit ? 255 : 0;
+                else if (ch.role == dimmer) {
+                    if (audioFollow_)
+                        value = qMax(color.red(), qMax(color.green(), color.blue()));
+                    else value = lit ? 255 : 0;
+                }
                 else if ((ch.role == shutter || ch.role == strobo || ch.role == other) && lit) value = ch.idle;
             }
             out[std::size_t(f.address - 1 + c)] = static_cast<unsigned char>(value);

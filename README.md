@@ -313,3 +313,11 @@ Referências
 - **Menu "Efeitos" na barra de menus**: acesso direto a "Efeitos reativos…" e "Faders por aparelho…" (além do Painéis ▾ e do menu Espetáculo).
 - **PARs 1 e 2 do exemplo em Gradiente temporal**: ambos com o efeito Gradiente (tipo 8), Cor A=vermelho → Cor B=azul claro, parâmetros idênticos — transição suave sincronizada ao áudio em vez do degradê espacial (que deixava um PAR vermelho e outro azul).
 - **Verificação**: Debug e Release compilados; 5/5 testes nas duas configurações; projeto reaberto no app confirmando "Gradiente" no inspector e o menu Efeitos na barra.
+
+### Dimmer sincrono, Gradiente vai-e-volta e PAR 4 afinado - 30/12/2026
+
+- **Dimmer segue a cor no modo "seguir áudio"**: em `frame()`, quando `audioFollow_` está ativo, o canal Dimmer passa a receber a luminância da cor (max R/G/B) em vez de apenas 0/255 — os dimmers dos PARs agora acompanham a intensidade do efeito reativo. Cenas/valores manuais (`audioFollow_` desligado) mantêm o comportamento 0/255 anterior.
+- **Gradiente modo "Vai e volta" (mode=2)**: transição ping-pong suave entre Cor A e Cor B — novo modo na janela de efeitos e no motor.
+- **Exemplo afinado para uso real**: PARs 1/2 em Gradiente vermelho `(255,0,0)` → azul `(51,153,255)`, speed 0.5, modo vai-e-volta, parâmetros idênticos; PAR 4 em Grave agudo com `bassGain=7` e `sensitivity=1.2` (mais range dinâmico para o dimmer sincrônico com os LOWs); PARs 3/5 permanecem em Bandas.
+- **Nota de uso**: os efeitos reativos só aparecem com o áudio capturando — painel Áudio → "Iniciar sincronização local" — e saída armada.
+- **Verificação**: Debug e Release compilados; 5/5 testes nas duas configurações; projeto reaberto confirmando Gradiente no inspector.

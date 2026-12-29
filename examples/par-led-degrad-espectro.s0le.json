@@ -54,14 +54,14 @@
             "gain": 4.0,
             "sensitivity": 1.0,
             "decayMs": 0.0,
-            "speed": 0.6,
+            "speed": 0.5,
             "depth": 1.0,
             "saturation": 1.0,
             "direction": 1,
             "bassGain": 11.800000190734863,
-            "mode": 0,
+            "mode": 2,
             "colorA": 16711680,
-            "colorB": 4635135
+            "colorB": 3381759
           }
         }
       ],
@@ -125,14 +125,14 @@
             "gain": 4.0,
             "sensitivity": 1.0,
             "decayMs": 0.0,
-            "speed": 0.6,
+            "speed": 0.5,
             "depth": 1.0,
             "saturation": 1.0,
             "direction": 1,
             "bassGain": 11.800000190734863,
-            "mode": 0,
+            "mode": 2,
             "colorA": 16711680,
-            "colorB": 4635135
+            "colorB": 3381759
           }
         }
       ],
@@ -241,7 +241,7 @@
       "effects": [
         {
           "params": {
-            "bassGain": 11.800000190734863,
+            "bassGain": 7.0,
             "colorA": 0,
             "colorB": 0,
             "decayMs": 0,
@@ -252,7 +252,7 @@
             "gainLow": 4,
             "gainMid": 4,
             "saturation": 1,
-            "sensitivity": 1,
+            "sensitivity": 1.2,
             "speed": 1
           },
           "type": 6
