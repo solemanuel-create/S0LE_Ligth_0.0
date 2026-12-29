@@ -419,3 +419,15 @@ Referências
 - O modo continua baseado em Qt/QPainter, sem dependência gráfica pesada ou OpenGL.
 - Pendências: snap configurável, pan/zoom dedicados, paleta de filtros/camadas e palco 3D com fallback gráfico.
 - Verificação: Debug, Release e ASan compilaram; CTest passou 8/8 em todas as configurações.
+
+### Timeline e cues básicos - 29/12/2026
+
+- A ação Espetáculo -> Timeline / Cues abre um editor com BPM, Loop, Play, Pause, Stop, timestamp e duração por cue.
+- Cada cue referencia uma cena existente e é executado quando o relógio da timeline alcança seu timestamp.
+- Os cues podem ser adicionados, editados, removidos e ordenados por tempo.
+- Projetos persistem `{audioFile,bpm,cues}` na raiz `.s0le.json`; arquivos antigos continuam válidos sem o bloco.
+- MP3/WAV podem ser selecionados como referência de caminho externo. Para WAV RIFF PCM 8/16/24/32-bit e IEEE float 32-bit, o editor agora mostra waveform por 512 picos, processados em blocos com memória limitada; MP3 permanece apenas como referência.
+- Formatos WAV incompatíveis, dados truncados e caminhos indisponíveis são apresentados como erro/estado explícito. Arquivos extensíveis só são aceitos para PCM/float com profundidade válida igual ao contêiner. A leitura é feita em worker Qt Concurrent, fora da thread da interface.
+- O WAV continua sem reprodução/decodificação para saída de áudio: a waveform é análise visual, não playback nem captura WASAPI. BPM automático, Tap Tempo, beats, tracks por fixture/grupo e snap por grid seguem pendentes.
+- Verificação: builds Debug e Release concluídos; CTest passou 9/9 em ambas. O teste dedicado cobre PCM 8/16/24/32-bit, IEEE float 32-bit e cabeçalho truncado. Testes automatizados não validam reprodução de áudio nem hardware.
+- Referências consultadas: [documentação Microsoft sobre RIFF/chunks](https://learn.microsoft.com/en-us/windows/win32/multimedia/resource-interchange-file-format-services) e [dr_libs no GitHub (dr_wav como implementação de referência)](https://github.com/mackron/dr_libs). A biblioteca foi avaliada, mas não adicionada: esta etapa só precisa gerar waveform e mantém dependências externas fora do core.

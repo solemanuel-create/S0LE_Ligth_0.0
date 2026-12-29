@@ -1,5 +1,6 @@
 #include "show-workspace.hpp"
 #include "sole/fixture-plan.hpp"
+#include "sole/wav-waveform.hpp"
 #include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
@@ -10,6 +11,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QDir>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QSettings>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -20,6 +23,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSaveFile>
@@ -28,6 +33,8 @@
 #include <QTableWidget>
 #include <QTextBrowser>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QAbstractItemView>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <windows.h>
@@ -35,6 +42,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <array>
+#include <cmath>
+#include <filesystem>
 
 namespace {
 const QString unknown = "Não identificado";
@@ -42,6 +51,35 @@ const QString red = "Vermelho", green = "Verde", blue = "Azul", white = "Branco"
 const QString dimmer = "Dimmer", shutter = "Obturador", strobo = "Estrobo", other = "Outro";
 const QString programa = "Programa";
 const QStringList roles{unknown, red, green, blue, white, dimmer, shutter, strobo, programa, other};
+struct WaveformLoadResult {
+    QString path;
+    sole::WavWaveform waveform;
+    std::string error;
+    bool loaded = false;
+};
+class WaveformView final : public QWidget {
+public:
+    explicit WaveformView(QWidget* parent = nullptr) : QWidget(parent) { setMinimumHeight(96); }
+    void setPeaks(std::vector<float> peaks) { peaks_ = std::move(peaks); update(); }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor("#071018"));
+        const int center = height() / 2;
+        painter.setPen(QColor("#25404c"));
+        painter.drawLine(0, center, width(), center);
+        if (peaks_.empty()) return;
+        painter.setPen(QColor("#00d9ff"));
+        for (int x = 0; x < width(); ++x) {
+            const auto index = (std::min<std::size_t>)(peaks_.size() - 1,
+                std::size_t(x) * peaks_.size() / (std::max)(1, width()));
+            const int amplitude = int(peaks_[index] * (std::max)(1, center - 3));
+            painter.drawLine(x, center - amplitude, x, center + amplitude);
+        }
+    }
+private:
+    std::vector<float> peaks_;
+};
 QString id() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QPushButton* button(QHBoxLayout* row, const QString& text) {
     auto* b = new QPushButton(text); row->addWidget(b); return b;
@@ -117,7 +155,8 @@ ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
 }
 void ShowWorkspace::defaults() {
     provisionalDemo_ = false; audioFollow_ = true;
-    fixtures_.clear(); scenes_.clear(); colors_.clear(); rawOverrides_.clear();
+    fixtures_.clear(); scenes_.clear(); cues_.clear(); timelineAudioFile_.clear(); timelineBpm_ = 120;
+    colors_.clear(); rawOverrides_.clear();
     faderLevels_.clear(); probeFixture_ = -1; clearProbe();
     const std::array<QString, 9> rgbw9{dimmer, red, green, blue, white, unknown, strobo, unknown, unknown};
     const std::array<QString, 9> rgb7{dimmer, red, green, blue, unknown, unknown, unknown, unknown, unknown};
@@ -196,6 +235,12 @@ void ShowWorkspace::saveProject(bool saveAs) {
         for (auto it = s.colors.begin(); it != s.colors.end(); ++it) colors.insert(it.key(), it.value().name());
         scenes.append(QJsonObject{{"name",s.name},{"colors",colors},{"values",encodeValues(s.values)}});
     }
+    QJsonArray cues;
+    for (const auto& cue : cues_) {
+        cues.append(QJsonObject{{"name", cue.name}, {"sceneName", cue.sceneName},
+                                {"timestampMs", cue.timestampMs}, {"durationMs", cue.durationMs}});
+    }
+    QJsonObject timeline{{"audioFile", timelineAudioFile_}, {"bpm", timelineBpm_}, {"cues", cues}};
     QJsonObject liveLevels;
     for (auto it=faderLevels_.begin();it!=faderLevels_.end();++it)
         if (it.value()!=100) liveLevels.insert(it.key(),it.value());
@@ -203,7 +248,7 @@ void ShowWorkspace::saveProject(bool saveAs) {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
-                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
+                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"timeline",timeline},{"provisionalDemo",provisionalDemo_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
         || !file.commit()) {
         QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto."); return;
     }
@@ -388,6 +433,16 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
             if (c.isValid() && ids.contains(it.key())) s.colors[it.key()] = c;
         }
         if (!s.name.isEmpty()) scenes.push_back(s);
+    }
+    cues_.clear();
+    QJsonObject timeline = root["timeline"].toObject();
+    timelineAudioFile_ = timeline["audioFile"].toString();
+    timelineBpm_ = qBound(1, timeline["bpm"].toInt(120), 300);
+    for (const auto& v : timeline["cues"].toArray()) {
+        QJsonObject cue = v.toObject();
+        cues_.push_back({cue["name"].toString("Cue"), cue["sceneName"].toString(),
+                         qMax(qint64(0), cue["timestampMs"].toVariant().toLongLong()),
+                         qBound(0, cue["durationMs"].toInt(1000), 3600000)});
     }
     auto old = fixtures_; fixtures_ = fixtures;
     if (!valid || !validPatch()) {
@@ -919,13 +974,231 @@ void ShowWorkspace::scenes() {
     connect(remove, &QPushButton::clicked, &dialog, [&] {
         int i = list->currentRow(); if (i < 0) return;
         if (QMessageBox::question(&dialog, "Excluir cena", "Excluir a cena selecionada?") != QMessageBox::Yes) return;
-        scenes_.erase(scenes_.begin()+i); changed(); fill();
+        QString removedName = scenes_[i].name;
+        scenes_.erase(scenes_.begin()+i);
+        cues_.erase(std::remove_if(cues_.begin(), cues_.end(), [&](const ShowCue& cue) {
+            return cue.sceneName == removedName;
+        }), cues_.end());
+        changed(); fill();
     });
     auto* note = new QLabel("Para saída física, autorize a interface e arme o controle com intensidade acima de zero.");
     note->setWordWrap(true); layout->addWidget(note);
     auto* close = new QPushButton("Fechar"); layout->addWidget(close);
     connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
     fill(); display(); dialog.exec();
+}
+
+void ShowWorkspace::timeline() {
+    QDialog dialog(parent_);
+    dialog.setWindowTitle("Timeline / Cues");
+    dialog.resize(760, 500);
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* audioRow = new QHBoxLayout;
+    auto* audioFile = new QLineEdit(timelineAudioFile_);
+    audioFile->setPlaceholderText("MP3/WAV externo (referência no projeto)");
+    audioFile->setReadOnly(true);
+    auto* importAudio = new QPushButton("Selecionar MP3/WAV");
+    audioRow->addWidget(new QLabel("Áudio"));
+    audioRow->addWidget(audioFile, 1);
+    audioRow->addWidget(importAudio);
+    layout->addLayout(audioRow);
+    auto* waveform = new WaveformView;
+    auto* waveformStatus = new QLabel;
+    waveformStatus->setWordWrap(true);
+    layout->addWidget(waveform);
+    layout->addWidget(waveformStatus);
+    auto showWaveform = [waveform, waveformStatus, &dialog, audioFile](const QString& path) {
+        waveform->setPeaks({});
+        if (path.isEmpty()) {
+            waveformStatus->setText("Nenhum áudio selecionado. O Play executa cues; não reproduz áudio.");
+            return;
+        }
+        if (!QFileInfo::exists(path)) {
+            waveformStatus->setText("Arquivo não encontrado. A referência permanece no projeto.");
+            return;
+        }
+        if (QFileInfo(path).suffix().compare("wav", Qt::CaseInsensitive) != 0) {
+            waveformStatus->setText("MP3 selecionado: referência salva; waveform e reprodução não disponíveis.");
+            return;
+        }
+        waveformStatus->setText("Analisando WAV…");
+        auto* watcher = new QFutureWatcher<WaveformLoadResult>(&dialog);
+        QObject::connect(watcher, &QFutureWatcher<WaveformLoadResult>::finished, &dialog,
+            [watcher, waveform, waveformStatus, audioFile] {
+                const auto result = watcher->result();
+                watcher->deleteLater();
+                if (audioFile->text() != result.path) return;
+                if (!result.loaded) {
+                    waveformStatus->setText("Não foi possível gerar waveform: " + QString::fromStdString(result.error));
+                    return;
+                }
+                waveform->setPeaks(result.waveform.peaks);
+                waveformStatus->setText(QString("Waveform WAV • %1 Hz • %2:%3 • somente visualização; sem reprodução")
+                    .arg(result.waveform.sampleRate)
+                    .arg(result.waveform.durationMs / 60000)
+                    .arg((result.waveform.durationMs / 1000) % 60, 2, 10, QLatin1Char('0')));
+            });
+        watcher->setFuture(QtConcurrent::run([path] {
+            WaveformLoadResult result;
+            result.path = path;
+            result.loaded = sole::loadWavWaveform(std::filesystem::path(path.toStdWString()),
+                                                   result.waveform, result.error);
+            return result;
+        }));
+    };
+    showWaveform(timelineAudioFile_);
+
+    auto* controls = new QHBoxLayout;
+    auto* bpm = new QSpinBox;
+    bpm->setRange(1, 300); bpm->setValue(timelineBpm_); bpm->setPrefix("BPM ");
+    auto* loop = new QCheckBox("Loop");
+    auto* play = new QPushButton("Play");
+    auto* pause = new QPushButton("Pause");
+    auto* stop = new QPushButton("Stop");
+    controls->addWidget(bpm); controls->addWidget(loop);
+    controls->addWidget(play); controls->addWidget(pause); controls->addWidget(stop);
+    layout->addLayout(controls);
+
+    auto* table = new QTableWidget(0, 4);
+    table->setHorizontalHeaderLabels({"Tempo", "Cue", "Cena", "Duração"});
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    layout->addWidget(table, 1);
+
+    auto fill = [&] {
+        std::sort(cues_.begin(), cues_.end(), [](const ShowCue& a, const ShowCue& b) {
+            return a.timestampMs < b.timestampMs;
+        });
+        table->setRowCount(int(cues_.size()));
+        for (int i = 0; i < int(cues_.size()); ++i) {
+            const auto& cue = cues_[i];
+            table->setItem(i, 0, new QTableWidgetItem(QString("%1:%2.%3")
+                .arg(cue.timestampMs / 60000)
+                .arg((cue.timestampMs / 1000) % 60, 2, 10, QLatin1Char('0'))
+                .arg((cue.timestampMs / 100) % 10)));
+            table->setItem(i, 1, new QTableWidgetItem(cue.name));
+            table->setItem(i, 2, new QTableWidgetItem(cue.sceneName));
+            table->setItem(i, 3, new QTableWidgetItem(QString::number(cue.durationMs / 1000.0, 'f', 1) + " s"));
+        }
+    };
+
+    auto* row = new QHBoxLayout;
+    auto* add = new QPushButton("Adicionar cue");
+    auto* edit = new QPushButton("Editar cue");
+    auto* remove = new QPushButton("Excluir cue");
+    row->addWidget(add); row->addWidget(edit); row->addWidget(remove);
+    layout->addLayout(row);
+
+    auto editCue = [&](ShowCue cue) {
+        QDialog editor(&dialog);
+        editor.setWindowTitle("Cue");
+        auto* form = new QFormLayout(&editor);
+        auto* name = new QLineEdit(cue.name);
+        auto* timestamp = new QSpinBox;
+        timestamp->setRange(0, 3600000); timestamp->setValue(int(cue.timestampMs));
+        timestamp->setSuffix(" ms");
+        auto* duration = new QSpinBox;
+        duration->setRange(0, 3600000); duration->setValue(cue.durationMs); duration->setSuffix(" ms");
+        auto* scene = new QComboBox;
+        for (const auto& item : scenes_) scene->addItem(item.name);
+        if (!cue.sceneName.isEmpty()) scene->setCurrentText(cue.sceneName);
+        if (scene->count() == 0) {
+            QMessageBox::warning(&dialog, "Timeline", "Crie uma cena antes de adicionar cues.");
+            return false;
+        }
+        form->addRow("Nome", name); form->addRow("Timestamp", timestamp);
+        form->addRow("Duração", duration); form->addRow("Cena", scene);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+        form->addRow(buttons);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &editor, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &editor, &QDialog::reject);
+        if (editor.exec() != QDialog::Accepted) return false;
+        cue.name = name->text().trimmed().isEmpty() ? "Cue" : name->text().trimmed();
+        cue.timestampMs = timestamp->value(); cue.durationMs = duration->value();
+        cue.sceneName = scene->currentText();
+        cues_.push_back(cue);
+        changed(); fill();
+        return true;
+    };
+
+    QObject::connect(importAudio, &QPushButton::clicked, &dialog, [&] {
+        QString path = QFileDialog::getOpenFileName(&dialog, "Referenciar áudio", timelineAudioFile_, "Áudio (*.mp3 *.wav)");
+        if (path.isEmpty()) return;
+        timelineAudioFile_ = path;
+        audioFile->setText(path);
+        showWaveform(path);
+        changed();
+    });
+    QObject::connect(bpm, &QSpinBox::valueChanged, &dialog, [&](int value) {
+        timelineBpm_ = value; changed();
+    });
+
+    QObject::connect(add, &QPushButton::clicked, &dialog, [&] { editCue({"Cue", {}, 0, 1000}); });
+    QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
+        int i = table->currentRow(); if (i < 0 || i >= int(cues_.size())) return;
+        ShowCue cue = cues_[i]; cues_.erase(cues_.begin() + i); if (!editCue(cue)) { cues_.insert(cues_.begin() + i, cue); fill(); }
+    });
+    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
+        int i = table->currentRow(); if (i < 0 || i >= int(cues_.size())) return;
+        cues_.erase(cues_.begin() + i); changed(); fill();
+    });
+
+    QElapsedTimer clock;
+    QTimer timelineTimer;
+    bool playing = false, paused = false;
+    qint64 elapsed = 0;
+    std::vector<bool> fired;
+    timelineTimer.setInterval(40);
+
+    auto stopTimeline = [&] {
+        timelineTimer.stop(); playing = false; paused = false; elapsed = 0;
+        followAudio();
+        pause->setEnabled(true); stop->setEnabled(false);
+    };
+
+    QObject::connect(play, &QPushButton::clicked, &dialog, [&] {
+        if (playing && paused) { paused = false; clock.start(); }
+        else if (!playing) {
+            elapsed = 0; fired.assign(cues_.size(), false); clock.start(); paused = false;
+        }
+        playing = true; stop->setEnabled(true); timelineTimer.start();
+    });
+    QObject::connect(pause, &QPushButton::clicked, &dialog, [&] {
+        if (!playing) return;
+        if (!paused) { elapsed += clock.elapsed(); paused = true; timelineTimer.stop(); }
+        else { paused = false; clock.start(); timelineTimer.start(); }
+    });
+    QObject::connect(stop, &QPushButton::clicked, &dialog, stopTimeline);
+
+    QObject::connect(&timelineTimer, &QTimer::timeout, &dialog, [&] {
+        if (paused) return;
+        qint64 now = elapsed + (clock.isValid() ? clock.elapsed() : 0);
+        for (std::size_t i = 0; i < cues_.size(); ++i) {
+            const auto& cue = cues_[i];
+            if (!fired[i] && cue.timestampMs <= now) {
+                fired[i] = true;
+                for (const auto& scene : scenes_) if (scene.name == cue.sceneName) {
+                    audioFollow_ = false;
+                    rawOverrides_ = scene.values;
+                    colors_ = scene.colors;
+                    break;
+                }
+            }
+        }
+        qint64 total = cues_.empty() ? 0 : cues_.back().timestampMs + cues_.back().durationMs;
+        if (total > 0 && now >= total) {
+            if (loop->isChecked()) {
+                elapsed = 0; clock.start(); fired.assign(cues_.size(), false);
+            } else {
+                stopTimeline();
+            }
+        }
+    });
+
+    stop->setEnabled(false);
+    fill(); dialog.exec();
+    timelineTimer.stop();
 }
 
 void ShowWorkspace::output() {

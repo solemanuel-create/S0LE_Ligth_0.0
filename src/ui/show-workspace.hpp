@@ -37,6 +37,12 @@ struct ShowScene {
     QMap<QString, QColor> colors;
     QMap<QString, std::vector<int>> values;
 };
+struct ShowCue {
+    QString name;
+    QString sceneName;
+    qint64 timestampMs = 0;
+    int durationMs = 1000;
+};
 
 class ShowWorkspace : public QObject {
 public:
@@ -49,6 +55,7 @@ public:
     void saveProject(bool saveAs = false);
     void fixtures();
     void scenes();
+    void timeline();
     void output();
     bool prepareDemo();
     bool usbActive() const { return outputEnabled_; }
@@ -94,10 +101,13 @@ private:
     std::function<void(const std::vector<QColor>&)> preview_;
     std::vector<ShowFixture> fixtures_;
     std::vector<ShowScene> scenes_;
+    std::vector<ShowCue> cues_;
     QMap<QString, QColor> colors_;
     QMap<QString, std::vector<int>> rawOverrides_;
     QMap<QString, int> faderLevels_;
     QString path_;
+    QString timelineAudioFile_;
+    int timelineBpm_ = 120;
     QJsonObject audioProjectConfig_;
     bool dirty_ = false;
     bool audioFollow_ = true, outputEnabled_ = false;

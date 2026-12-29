@@ -662,6 +662,8 @@ int main(int argc, char** argv) {
                      [&] { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); });
     QObject::connect(showMenu->addAction("Cenas…"), &QAction::triggered, &window,
                      [&] { workspace.scenes(); });
+    QObject::connect(showMenu->addAction("Timeline / Cues…"), &QAction::triggered, &window,
+                     [&] { workspace.timeline(); });
     QObject::connect(showMenu->addAction("Seguir áudio"), &QAction::triggered, &window,
                      [&] { workspace.followAudio(); });
     QObject::connect(showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…"), &QAction::triggered, &window, [&] {
