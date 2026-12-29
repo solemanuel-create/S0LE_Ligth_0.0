@@ -15,6 +15,10 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QFrame>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QSettings>
 #include <QSlider>
 #include <QStackedWidget>
@@ -24,6 +28,14 @@
 #include <algorithm>
 
 namespace {
+QWidget* scrollablePage(QWidget* content) {
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setWidget(content);
+    return scroll;
+}
 struct PDef { const char* label; float FxParams::* f; double lo, hi, step; };
 const std::vector<std::vector<PDef>>& paramDefs() {
     static const std::vector<std::vector<PDef>> defs = {
@@ -150,7 +162,12 @@ EffectsWindow::EffectsWindow(QWidget* parent, ShowWorkspace& workspace,
         "QSlider::sub-page:horizontal { background: #1d6a94; border-radius: 3px; }"
         "QCheckBox { color: #e8eef4; spacing: 8px; }"
         "QLabel { color: #c8d8e4; }");
-    resize(920, 580);
+    const QRect available = (parent && parent->screen())
+        ? parent->screen()->availableGeometry()
+        : (QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry()
+                                            : QRect(0, 0, 920, 580));
+    resize(QSize(920, 580).boundedTo(QSize(qMax(1, available.width() - 16),
+                                          qMax(1, available.height() - 48))));
     auto* root = new QVBoxLayout(this);
     auto* tabs = new QTabWidget;
     root->addWidget(tabs, 1);
@@ -186,7 +203,7 @@ EffectsWindow::EffectsWindow(QWidget* parent, ShowWorkspace& workspace,
     preview_ = new FxPreview(ws_, levels_);
     prevLay->addWidget(preview_, 1);
     fxRow->addWidget(prevBox, 1);
-    tabs->addTab(fxTab, "Efeitos");
+    tabs->addTab(scrollablePage(fxTab), "Efeitos");
 
     // ---- Aba Cores ----
     auto* colTab = new QWidget;
@@ -209,7 +226,7 @@ EffectsWindow::EffectsWindow(QWidget* parent, ShowWorkspace& workspace,
     colLay->addWidget(new QLabel("A combinação vale para todas as camadas de cada fixture. "
                                  "O fator e a tonalidade são aplicados sobre o resultado final."));
     colLay->addStretch(1);
-    tabs->addTab(colTab, "Cores");
+    tabs->addTab(scrollablePage(colTab), "Cores");
 
     // ---- Barra inferior: destinos + aplicar + presets ----
     auto* botBox = new QGroupBox("Aplicar aos fixtures");

@@ -3,6 +3,7 @@
 #include "sole/audio-bands.hpp"
 #include "sole/artnet.hpp"
 #include "open-dmx.hpp"
+#include "wasapi-playback.hpp"
 #include "effect-layer.hpp"
 #include <QColor>
 #include <QDialog>
@@ -108,11 +109,13 @@ private:
     QString path_;
     QString timelineAudioFile_;
     int timelineBpm_ = 120;
+    bool timelineSnapToBeat_ = false;
     QJsonObject audioProjectConfig_;
     bool dirty_ = false;
     bool audioFollow_ = true, outputEnabled_ = false;
     bool provisionalDemo_ = false;
     OpenDmx dmx_;
+    WasapiPlayback wavPlayback_;
     QTimer* timer_;
     QDialog* fixtureDialog_ = nullptr;
     QDialog* sceneDialog_ = nullptr;

@@ -52,8 +52,8 @@ float sampleValue(const std::uint8_t* bytes, std::uint16_t format, std::uint16_t
 }
 }
 
-bool loadWavWaveform(const std::filesystem::path& path, WavWaveform& waveform,
-					 std::string& error) {
+static bool readWav(const std::filesystem::path& path, WavWaveform& waveform,
+					std::string& error, bool buildPeaks) {
 	waveform = {};
 	error.clear();
 	std::ifstream file(path, std::ios::binary);
@@ -133,15 +133,23 @@ bool loadWavWaveform(const std::filesystem::path& path, WavWaveform& waveform,
 	const bool floating = format == 3 && bits == 32;
 	const std::uint32_t bytesPerSample = bits / 8;
 	if (!hasFormat || !hasData || (!pcm && !floating) || channels == 0 || channels > 8
-		|| sampleRate == 0 || blockAlign != channels * bytesPerSample || blockAlign == 0
+		|| sampleRate == 0 || sampleRate > 768000
+		|| blockAlign != channels * bytesPerSample || blockAlign == 0
 		|| dataSize == 0 || dataSize % blockAlign != 0) {
 		error = "Formato WAV não suportado ou dados de áudio inválidos."; return false;
 	}
 
 	const std::uint64_t frameCount = dataSize / blockAlign;
-	waveform.peaks.assign(peakCount, 0.0f);
 	waveform.sampleRate = sampleRate;
 	waveform.durationMs = (frameCount * 1000) / sampleRate;
+	waveform.formatTag = format;
+	waveform.channels = channels;
+	waveform.bitsPerSample = bits;
+	waveform.blockAlign = blockAlign;
+	waveform.dataOffset = dataOffset;
+	waveform.dataSize = dataSize;
+	if (!buildPeaks) return true;
+	waveform.peaks.assign(peakCount, 0.0f);
 	file.clear();
 	file.seekg(std::streamoff(dataOffset), std::ios::beg);
 	std::vector<std::uint8_t> buffer(framesPerRead * blockAlign);
@@ -163,5 +171,14 @@ bool loadWavWaveform(const std::filesystem::path& path, WavWaveform& waveform,
 		}
 	}
 	return true;
+}
+
+bool inspectWav(const std::filesystem::path& path, WavWaveform& metadata,
+				std::string& error) {
+	return readWav(path, metadata, error, false);
+}
+bool loadWavWaveform(const std::filesystem::path& path, WavWaveform& waveform,
+					 std::string& error) {
+	return readWav(path, waveform, error, true);
 }
 }

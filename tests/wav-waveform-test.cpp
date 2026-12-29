@@ -48,24 +48,28 @@ int main() {
 	std::filesystem::path path;
 
 	if (!writeTemp(pcmWav(16, {0, 0, 0, 64, 0, 128, 0, 192}), path)) return 1;
-	if (!sole::loadWavWaveform(path, waveform, error)) return 2;
+	sole::WavWaveform metadata;
+	if (!sole::inspectWav(path, metadata, error) || metadata.channels != 1
+		|| metadata.bitsPerSample != 16 || metadata.formatTag != 1
+		|| metadata.dataOffset != 44 || metadata.dataSize != 8 || !metadata.peaks.empty()) return 2;
+	if (!sole::loadWavWaveform(path, waveform, error)) return 3;
 	if (waveform.peaks.size() != 512 || waveform.sampleRate != 8000
-		|| waveform.durationMs != 0 || waveform.peaks[256] < 0.99f) return 3;
+		|| waveform.durationMs != 0 || waveform.peaks[256] < 0.99f) return 4;
 
-	if (!writeTemp(pcmWav(8, {0, 128, 255, 128}), path)) return 4;
-	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[0] < 0.99f) return 5;
+	if (!writeTemp(pcmWav(8, {0, 128, 255, 128}), path)) return 5;
+	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[0] < 0.99f) return 6;
 
-	if (!writeTemp(pcmWav(24, {0, 0, 0, 255, 255, 127}), path)) return 6;
-	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.99f) return 7;
+	if (!writeTemp(pcmWav(24, {0, 0, 0, 255, 255, 127}), path)) return 7;
+	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.99f) return 8;
 
-	if (!writeTemp(pcmWav(32, {0, 0, 0, 0, 0, 0, 0, 64}), path)) return 8;
-	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.49f) return 9;
+	if (!writeTemp(pcmWav(32, {0, 0, 0, 0, 0, 0, 0, 64}), path)) return 9;
+	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.49f) return 10;
 
-	if (!writeTemp(floatWav(), path)) return 10;
-	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.49f) return 11;
+	if (!writeTemp(floatWav(), path)) return 11;
+	if (!sole::loadWavWaveform(path, waveform, error) || waveform.peaks[256] < 0.49f) return 12;
 
-	if (!writeTemp({0x52, 0x49, 0x46, 0x46}, path)) return 12;
-	if (sole::loadWavWaveform(path, waveform, error) || error.empty()) return 13;
+	if (!writeTemp({0x52, 0x49, 0x46, 0x46}, path)) return 13;
+	if (sole::loadWavWaveform(path, waveform, error) || error.empty()) return 14;
 	std::filesystem::remove(path);
 	return 0;
 }

@@ -1,8 +1,11 @@
 #include "show-workspace.hpp"
 #include "sole/fixture-plan.hpp"
+#include "sole/timeline-math.hpp"
 #include "sole/wav-waveform.hpp"
 #include <QApplication>
+#include <QGuiApplication>
 #include <QCheckBox>
+#include <QFrame>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDateTime>
@@ -29,6 +32,8 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSignalBlocker>
+#include <QScrollArea>
+#include <QScreen>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -46,6 +51,27 @@
 #include <filesystem>
 
 namespace {
+QVBoxLayout* scrollableDialogLayout(QDialog& dialog) {
+    auto* outer = new QVBoxLayout(&dialog);
+    auto* scroll = new QScrollArea(&dialog);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    auto* content = new QWidget(scroll);
+    auto* layout = new QVBoxLayout(content);
+    scroll->setWidget(content);
+    outer->addWidget(scroll);
+    return layout;
+}
+void fitDialogToScreen(QDialog& dialog, QSize preferred) {
+    QScreen* screen = dialog.screen();
+    if (!screen && dialog.parentWidget()) screen = dialog.parentWidget()->screen();
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    if (!screen) { dialog.resize(preferred); return; }
+    const QSize available = screen->availableGeometry().size();
+    const QSize limit(qMax(1, available.width() - 16), qMax(1, available.height() - 48));
+    dialog.resize(preferred.boundedTo(limit));
+}
 const QString unknown = "Não identificado";
 const QString red = "Vermelho", green = "Verde", blue = "Azul", white = "Branco";
 const QString dimmer = "Dimmer", shutter = "Obturador", strobo = "Estrobo", other = "Outro";
@@ -156,6 +182,7 @@ ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
 void ShowWorkspace::defaults() {
     provisionalDemo_ = false; audioFollow_ = true;
     fixtures_.clear(); scenes_.clear(); cues_.clear(); timelineAudioFile_.clear(); timelineBpm_ = 120;
+    timelineSnapToBeat_ = false;
     colors_.clear(); rawOverrides_.clear();
     faderLevels_.clear(); probeFixture_ = -1; clearProbe();
     const std::array<QString, 9> rgbw9{dimmer, red, green, blue, white, unknown, strobo, unknown, unknown};
@@ -240,7 +267,8 @@ void ShowWorkspace::saveProject(bool saveAs) {
         cues.append(QJsonObject{{"name", cue.name}, {"sceneName", cue.sceneName},
                                 {"timestampMs", cue.timestampMs}, {"durationMs", cue.durationMs}});
     }
-    QJsonObject timeline{{"audioFile", timelineAudioFile_}, {"bpm", timelineBpm_}, {"cues", cues}};
+    QJsonObject timeline{{"audioFile", timelineAudioFile_}, {"bpm", timelineBpm_},
+                         {"snapToBeat", timelineSnapToBeat_}, {"cues", cues}};
     QJsonObject liveLevels;
     for (auto it=faderLevels_.begin();it!=faderLevels_.end();++it)
         if (it.value()!=100) liveLevels.insert(it.key(),it.value());
@@ -438,6 +466,7 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
     QJsonObject timeline = root["timeline"].toObject();
     timelineAudioFile_ = timeline["audioFile"].toString();
     timelineBpm_ = qBound(1, timeline["bpm"].toInt(120), 300);
+    timelineSnapToBeat_ = timeline["snapToBeat"].toBool(false);
     for (const auto& v : timeline["cues"].toArray()) {
         QJsonObject cue = v.toObject();
         cues_.push_back({cue["name"].toString("Cue"), cue["sceneName"].toString(),
@@ -645,8 +674,9 @@ void ShowWorkspace::tickImpl() {
 
 void ShowWorkspace::fixtures() {
     QDialog dialog(parent_);
-    dialog.setWindowTitle("Fixtures / Patch DMX"); dialog.resize(580, 420);
-    auto* layout = new QVBoxLayout(&dialog);
+    dialog.setWindowTitle("Fixtures / Patch DMX");
+    auto* layout = scrollableDialogLayout(dialog);
+    fitDialogToScreen(dialog, QSize(580, 420));
     auto* list = new QListWidget; layout->addWidget(list);
     auto* occupancy = new QLabel; occupancy->setWordWrap(true); layout->addWidget(occupancy);
     auto fill = [&] {
@@ -680,8 +710,9 @@ void ShowWorkspace::fixtures() {
     auto* importProfile = button(row, "Importar perfil");
     auto* exportProfile = button(row, "Exportar perfil");
     auto editFixture = [&](ShowFixture& f) {
-        QDialog editor(&dialog); editor.setWindowTitle("Perfil e canais"); editor.resize(510, 500);
-        auto* body = new QVBoxLayout(&editor);
+        QDialog editor(&dialog); editor.setWindowTitle("Perfil e canais");
+        auto* body = scrollableDialogLayout(editor);
+        fitDialogToScreen(editor, QSize(510, 500));
         auto* form = new QFormLayout; body->addLayout(form);
         auto* preset = new QComboBox;
         preset->addItem("Perfil personalizado");
@@ -874,8 +905,9 @@ void ShowWorkspace::fixtures() {
     });
     connect(probe, &QPushButton::clicked, &dialog, [&] {
         if (fixtures_.empty()) return;
-        QDialog p(&dialog); p.setWindowTitle("Sonda manual DMX"); p.resize(410, 340);
-        auto* body = new QVBoxLayout(&p);
+        QDialog p(&dialog); p.setWindowTitle("Sonda manual DMX");
+        auto* body = scrollableDialogLayout(p);
+        fitDialogToScreen(p, QSize(410, 340));
         body->addWidget(new QLabel("Observe o aparelho e registre a função de cada canal."));
         auto* fixture = new QComboBox;
         for (const auto& f : fixtures_) fixture->addItem(f.name);
@@ -923,8 +955,9 @@ void ShowWorkspace::fixtures() {
 }
 
 void ShowWorkspace::scenes() {
-    QDialog dialog(parent_); dialog.setWindowTitle("Cenas / editor"); dialog.resize(570, 420);
-    auto* layout = new QVBoxLayout(&dialog);
+    QDialog dialog(parent_); dialog.setWindowTitle("Cenas / editor");
+    auto* layout = scrollableDialogLayout(dialog);
+    fitDialogToScreen(dialog, QSize(570, 420));
     auto* list = new QListWidget; layout->addWidget(list);
     auto* name = new QLineEdit; name->setPlaceholderText("Nome da cena"); layout->addWidget(name);
     auto* table = new QTableWidget(int(fixtures_.size()), 2);
@@ -991,12 +1024,12 @@ void ShowWorkspace::scenes() {
 void ShowWorkspace::timeline() {
     QDialog dialog(parent_);
     dialog.setWindowTitle("Timeline / Cues");
-    dialog.resize(760, 500);
-    auto* layout = new QVBoxLayout(&dialog);
+    auto* layout = scrollableDialogLayout(dialog);
+    fitDialogToScreen(dialog, QSize(760, 500));
 
     auto* audioRow = new QHBoxLayout;
     auto* audioFile = new QLineEdit(timelineAudioFile_);
-    audioFile->setPlaceholderText("MP3/WAV externo (referência no projeto)");
+    audioFile->setPlaceholderText("WAV reproduzível; MP3 fica como referência do projeto");
     audioFile->setReadOnly(true);
     auto* importAudio = new QPushButton("Selecionar MP3/WAV");
     audioRow->addWidget(new QLabel("Áudio"));
@@ -1011,7 +1044,7 @@ void ShowWorkspace::timeline() {
     auto showWaveform = [waveform, waveformStatus, &dialog, audioFile](const QString& path) {
         waveform->setPeaks({});
         if (path.isEmpty()) {
-            waveformStatus->setText("Nenhum áudio selecionado. O Play executa cues; não reproduz áudio.");
+            waveformStatus->setText("Nenhum áudio selecionado. Play executa apenas os cues.");
             return;
         }
         if (!QFileInfo::exists(path)) {
@@ -1022,7 +1055,7 @@ void ShowWorkspace::timeline() {
             waveformStatus->setText("MP3 selecionado: referência salva; waveform e reprodução não disponíveis.");
             return;
         }
-        waveformStatus->setText("Analisando WAV…");
+        waveformStatus->setText("Analisando waveform WAV…");
         auto* watcher = new QFutureWatcher<WaveformLoadResult>(&dialog);
         QObject::connect(watcher, &QFutureWatcher<WaveformLoadResult>::finished, &dialog,
             [watcher, waveform, waveformStatus, audioFile] {
@@ -1034,7 +1067,7 @@ void ShowWorkspace::timeline() {
                     return;
                 }
                 waveform->setPeaks(result.waveform.peaks);
-                waveformStatus->setText(QString("Waveform WAV • %1 Hz • %2:%3 • somente visualização; sem reprodução")
+                waveformStatus->setText(QString("WAV • %1 Hz • %2:%3 • Play usa a saída padrão; sincroniza cues, não a análise WASAPI")
                     .arg(result.waveform.sampleRate)
                     .arg(result.waveform.durationMs / 60000)
                     .arg((result.waveform.durationMs / 1000) % 60, 2, 10, QLatin1Char('0')));
@@ -1052,13 +1085,23 @@ void ShowWorkspace::timeline() {
     auto* controls = new QHBoxLayout;
     auto* bpm = new QSpinBox;
     bpm->setRange(1, 300); bpm->setValue(timelineBpm_); bpm->setPrefix("BPM ");
+    auto* tapTempo = new QPushButton("Tap Tempo");
+    tapTempo->setToolTip("Marque alguns tempos para estimar o BPM pela mediana dos intervalos.");
+    auto* snapToBeat = new QCheckBox("Snap ao beat");
+    snapToBeat->setChecked(timelineSnapToBeat_);
+    snapToBeat->setToolTip("Ajusta o timestamp do cue ao beat mais próximo ao salvar.");
+    auto* tapStatus = new QLabel("Tap Tempo: aguardando toques");
     auto* loop = new QCheckBox("Loop");
     auto* play = new QPushButton("Play");
     auto* pause = new QPushButton("Pause");
     auto* stop = new QPushButton("Stop");
-    controls->addWidget(bpm); controls->addWidget(loop);
+    controls->addWidget(bpm); controls->addWidget(tapTempo); controls->addWidget(snapToBeat);
+    controls->addWidget(loop);
     controls->addWidget(play); controls->addWidget(pause); controls->addWidget(stop);
     layout->addLayout(controls);
+    layout->addWidget(tapStatus);
+    auto* playbackPosition = new QLabel("Parado");
+    layout->addWidget(playbackPosition);
 
     auto* table = new QTableWidget(0, 4);
     table->setHorizontalHeaderLabels({"Tempo", "Cue", "Cena", "Duração"});
@@ -1108,6 +1151,8 @@ void ShowWorkspace::timeline() {
             return false;
         }
         form->addRow("Nome", name); form->addRow("Timestamp", timestamp);
+        if (snapToBeat->isChecked())
+            form->addRow("Snap", new QLabel("Ao salvar, aproxima o timestamp ao beat mais próximo."));
         form->addRow("Duração", duration); form->addRow("Cena", scene);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
         form->addRow(buttons);
@@ -1115,7 +1160,10 @@ void ShowWorkspace::timeline() {
         QObject::connect(buttons, &QDialogButtonBox::rejected, &editor, &QDialog::reject);
         if (editor.exec() != QDialog::Accepted) return false;
         cue.name = name->text().trimmed().isEmpty() ? "Cue" : name->text().trimmed();
-        cue.timestampMs = timestamp->value(); cue.durationMs = duration->value();
+        cue.timestampMs = timestamp->value();
+        if (snapToBeat->isChecked())
+            cue.timestampMs = sole::snapCueTimestampMs(std::uint32_t(cue.timestampMs), bpm->value());
+        cue.durationMs = duration->value();
         cue.sceneName = scene->currentText();
         cues_.push_back(cue);
         changed(); fill();
@@ -1133,6 +1181,33 @@ void ShowWorkspace::timeline() {
     QObject::connect(bpm, &QSpinBox::valueChanged, &dialog, [&](int value) {
         timelineBpm_ = value; changed();
     });
+    QObject::connect(snapToBeat, &QCheckBox::toggled, &dialog, [&](bool enabled) {
+        timelineSnapToBeat_ = enabled; changed();
+    });
+    std::vector<std::uint32_t> tapIntervals;
+    QElapsedTimer tapClock;
+    QObject::connect(tapTempo, &QPushButton::clicked, &dialog, [&] {
+        if (!tapClock.isValid()) {
+            tapClock.start();
+            tapStatus->setText("Tap Tempo: marque o próximo beat");
+            return;
+        }
+        const auto interval = std::uint32_t(tapClock.restart());
+        if (interval < 250 || interval > 2000) {
+            tapIntervals.clear();
+            tapStatus->setText("Intervalo fora de 250–2000 ms; marque novamente.");
+            return;
+        }
+        tapIntervals.push_back(interval);
+        if (tapIntervals.size() > 8)
+            tapIntervals.erase(tapIntervals.begin());
+        const int estimate = sole::bpmFromTapIntervals(tapIntervals);
+        if (estimate > 0) {
+            bpm->setValue(estimate);
+            tapStatus->setText(QString("Tap Tempo: %1 BPM • mediana de %2 intervalos")
+                .arg(estimate).arg(tapIntervals.size()));
+        }
+    });
 
     QObject::connect(add, &QPushButton::clicked, &dialog, [&] { editCue({"Cue", {}, 0, 1000}); });
     QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
@@ -1146,37 +1221,95 @@ void ShowWorkspace::timeline() {
 
     QElapsedTimer clock;
     QTimer timelineTimer;
-    bool playing = false, paused = false;
-    qint64 elapsed = 0;
+    bool playing = false, paused = false, playbackMode = false;
+    qint64 elapsed = 0, lastPlaybackPosition = -1;
     std::vector<bool> fired;
     timelineTimer.setInterval(40);
 
+    auto setEditingEnabled = [&](bool enabled) {
+        importAudio->setEnabled(enabled);
+        add->setEnabled(enabled); edit->setEnabled(enabled); remove->setEnabled(enabled);
+        bpm->setEnabled(enabled); tapTempo->setEnabled(enabled); snapToBeat->setEnabled(enabled);
+    };
     auto stopTimeline = [&] {
-        timelineTimer.stop(); playing = false; paused = false; elapsed = 0;
+        timelineTimer.stop();
+        wavPlayback_.stop();
+        playing = false; paused = false; playbackMode = false;
+        elapsed = 0; lastPlaybackPosition = -1;
         followAudio();
+        setEditingEnabled(true);
+        playbackPosition->setText("Parado");
         pause->setEnabled(true); stop->setEnabled(false);
     };
 
+    QObject::connect(loop, &QCheckBox::toggled, &dialog, [&](bool enabled) {
+        wavPlayback_.setLoop(enabled);
+    });
     QObject::connect(play, &QPushButton::clicked, &dialog, [&] {
-        if (playing && paused) { paused = false; clock.start(); }
-        else if (!playing) {
-            elapsed = 0; fired.assign(cues_.size(), false); clock.start(); paused = false;
+        const bool hasWav = QFileInfo(timelineAudioFile_).suffix().compare("wav", Qt::CaseInsensitive) == 0;
+        if (!playing && cues_.empty() && !hasWav) {
+            waveformStatus->setText("Adicione ao menos um cue ou selecione um WAV antes de iniciar.");
+            return;
         }
-        playing = true; stop->setEnabled(true); timelineTimer.start();
+        if (playing && paused) {
+            paused = false;
+            if (playbackMode) wavPlayback_.resume(); else clock.start();
+        } else if (!playing) {
+            elapsed = 0; fired.assign(cues_.size(), false); clock.start();
+            lastPlaybackPosition = -1;
+            playbackMode = QFileInfo(timelineAudioFile_).suffix().compare("wav", Qt::CaseInsensitive) == 0;
+            if (playbackMode) {
+                wavPlayback_.play(timelineAudioFile_.toStdWString(), loop->isChecked());
+                waveformStatus->setText("Iniciando reprodução WAV pela saída padrão…");
+            } else if (!timelineAudioFile_.isEmpty()) {
+                waveformStatus->setText("MP3 permanece como referência; Play executará apenas os cues.");
+            }
+            paused = false;
+            setEditingEnabled(false);
+        }
+        playing = true;
+        stop->setEnabled(true); timelineTimer.start();
     });
     QObject::connect(pause, &QPushButton::clicked, &dialog, [&] {
         if (!playing) return;
-        if (!paused) { elapsed += clock.elapsed(); paused = true; timelineTimer.stop(); }
-        else { paused = false; clock.start(); timelineTimer.start(); }
+        if (!paused) {
+            if (playbackMode) wavPlayback_.pause(); else elapsed += clock.elapsed();
+            paused = true; timelineTimer.stop();
+            playbackPosition->setText("Pausado");
+        } else {
+            paused = false;
+            if (playbackMode) wavPlayback_.resume(); else clock.start();
+            playbackPosition->setText("Retomando…");
+            timelineTimer.start();
+        }
     });
     QObject::connect(stop, &QPushButton::clicked, &dialog, stopTimeline);
 
     QObject::connect(&timelineTimer, &QTimer::timeout, &dialog, [&] {
         if (paused) return;
-        qint64 now = elapsed + (clock.isValid() ? clock.elapsed() : 0);
+        const auto playbackStatus = wavPlayback_.status();
+        if (playbackMode && playbackStatus == WasapiPlayback::Status::Failed) {
+            const QString error = QString::fromStdString(wavPlayback_.error());
+            stopTimeline();
+            waveformStatus->setText("Falha na reprodução WAV: " + error);
+            return;
+        }
+        qint64 now = playbackMode ? qint64(wavPlayback_.positionMs())
+                                  : elapsed + (clock.isValid() ? clock.elapsed() : 0);
+        if (playbackMode && lastPlaybackPosition >= 0 && now < lastPlaybackPosition)
+            fired.assign(cues_.size(), false);
+        lastPlaybackPosition = playbackMode ? now : -1;
+        const QString playbackState = playbackMode
+            ? (playbackStatus == WasapiPlayback::Status::Paused ? "Pausado" : "Reproduzindo WAV")
+            : (paused ? "Pausado" : "Reproduzindo cues");
+        playbackPosition->setText(QString("%1:%2.%3 • %4")
+            .arg(now / 60000)
+            .arg((now / 1000) % 60, 2, 10, QLatin1Char('0'))
+            .arg((now / 100) % 10)
+            .arg(playbackState));
         for (std::size_t i = 0; i < cues_.size(); ++i) {
             const auto& cue = cues_[i];
-            if (!fired[i] && cue.timestampMs <= now) {
+            if (i < fired.size() && !fired[i] && cue.timestampMs <= now) {
                 fired[i] = true;
                 for (const auto& scene : scenes_) if (scene.name == cue.sceneName) {
                     audioFollow_ = false;
@@ -1186,8 +1319,14 @@ void ShowWorkspace::timeline() {
                 }
             }
         }
+        if (playbackMode && playbackStatus == WasapiPlayback::Status::Completed) {
+            stopTimeline();
+            playbackPosition->setText("Reprodução WAV concluída.");
+            waveformStatus->setText("Reprodução WAV concluída.");
+            return;
+        }
         qint64 total = cues_.empty() ? 0 : cues_.back().timestampMs + cues_.back().durationMs;
-        if (total > 0 && now >= total) {
+        if (!playbackMode && total > 0 && now >= total) {
             if (loop->isChecked()) {
                 elapsed = 0; clock.start(); fired.assign(cues_.size(), false);
             } else {
@@ -1198,12 +1337,13 @@ void ShowWorkspace::timeline() {
 
     stop->setEnabled(false);
     fill(); dialog.exec();
-    timelineTimer.stop();
+    stopTimeline();
 }
 
 void ShowWorkspace::output() {
-    QDialog dialog(parent_); dialog.setWindowTitle("Interfaces de saída"); dialog.resize(430, 230);
-    auto* layout = new QVBoxLayout(&dialog);
+    QDialog dialog(parent_); dialog.setWindowTitle("Interfaces de saída");
+    auto* layout = scrollableDialogLayout(dialog);
+    fitDialogToScreen(dialog, QSize(430, 230));
     layout->addWidget(new QLabel("SL3000 / USB Open DMX (FTDI D2XX)"));
     auto* device = new QComboBox;
     for (const auto& d : dmx_.devices())
@@ -1238,8 +1378,9 @@ void ShowWorkspace::output() {
 }
 
 void ShowWorkspace::guide() {
-    QDialog dialog(parent_); dialog.setWindowTitle("Ajuda / tutorial Ligth_S0Le.0.1"); dialog.resize(720, 640);
-    auto* layout = new QVBoxLayout(&dialog);
+    QDialog dialog(parent_); dialog.setWindowTitle("Ajuda / tutorial Ligth_S0Le.0.1");
+    auto* layout = scrollableDialogLayout(dialog);
+    fitDialogToScreen(dialog, QSize(720, 640));
     auto* text = new QTextBrowser; layout->addWidget(text);
     text->setOpenExternalLinks(true);
     text->setHtml(R"HTML(
@@ -1476,7 +1617,16 @@ void ShowWorkspace::guide() {
     o estado visual volta como foi salvo — mas saída e armamento continuam
     desativados por segurança.</p>
 
-    <h2>14. Limitações conhecidas</h2>
+    <h2>14. Timeline e reprodução WAV</h2>
+    <p>Abra Espetáculo → Timeline / Cues, escolha um WAV PCM ou float mono/estéreo
+    compatível e pressione Play. A saída WASAPI padrão reproduz o arquivo e a posição
+    do áudio sincroniza os cues; Pause e Stop também controlam o arquivo. MP3 ainda é
+    apenas uma referência e não toca. A reprodução do arquivo não alimenta a análise
+    LOW/MID/HI da captura WASAPI, que continua sendo um fluxo separado. Se a saída não
+    iniciar, confira o endpoint padrão do Windows e o formato do WAV; o status mostra
+    o HRESULT ou a causa comunicada. Isso não arma a saída DMX.</p>
+
+    <h2>15. Limitações conhecidas</h2>
     <ul>
     <li>RDM, MIDI e OSC <b>não estão implementados</b> (o rodapé não os mostra).</li>
     <li>A prévia da planta é esquemática — não é fotometria nem render 3D.</li>

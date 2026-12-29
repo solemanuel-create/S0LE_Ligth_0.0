@@ -11,6 +11,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QFrame>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSlider>
@@ -190,7 +192,12 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     channels_->setColumnWidth(2,78); layout->addWidget(channels_,1);
     raw_=new QPushButton("Aplicar valores DMX"); layout->addWidget(raw_);
     status_=new QLabel("Selecione um aparelho na planta."); status_->setWordWrap(true); layout->addWidget(status_);
-    setWidget(body);
+    auto* scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setWidget(body);
+    setWidget(scroll);
     connect(alignX, &QPushButton::clicked, this, [this] {
         auto ids = view_->selectedIds();
         if (ids.size() < 2) { status_->setText("Seleção múltipla necessária. Use Ctrl+clique na planta."); return; }

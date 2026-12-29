@@ -7,6 +7,9 @@
 #include "composition-view.hpp"
 #include <QMenuBar>
 #include <QCloseEvent>
+#include <QScrollArea>
+#include <QFrame>
+#include <QFontMetrics>
 #include "sole/fixture-output.hpp"
 #include "open-dmx.hpp"
 #include <QProgressBar>
@@ -78,8 +81,17 @@ protected:
             offset = e->globalPosition().toPoint() - window()->frameGeometry().topLeft();
     }
     void mouseMoveEvent(QMouseEvent* e) override {
-        if (e->buttons().testFlag(Qt::LeftButton))
-            window()->move(e->globalPosition().toPoint() - offset);
+        if (!e->buttons().testFlag(Qt::LeftButton)) return;
+        QPoint position = e->globalPosition().toPoint() - offset;
+        QScreen* screen = QGuiApplication::screenAt(e->globalPosition().toPoint());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        if (screen) {
+            const QRect area = screen->availableGeometry();
+            const QSize frame = window()->frameGeometry().size();
+            position.setX(qBound(area.left(), position.x(), qMax(area.left(), area.right() - frame.width() + 1)));
+            position.setY(qBound(area.top(), position.y(), qMax(area.top(), area.bottom() - frame.height() + 1)));
+        }
+        window()->move(position);
     }
 };
 
@@ -180,7 +192,7 @@ static QLabel* label(const QString& text, const char* style) {
 static QVBoxLayout* floatingLayout(GlassPanel* panel, const QString& name) {
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(16, 14, 16, 16);
-    layout->setSpacing(12);
+    layout->setSpacing(8);
     auto* header = new DragHeader(panel);
     auto* row = new QHBoxLayout(header);
     row->setContentsMargins(0, 0, 0, 0);
@@ -193,7 +205,18 @@ static QVBoxLayout* floatingLayout(GlassPanel* panel, const QString& name) {
     row->addWidget(close);
     QObject::connect(close, &QPushButton::clicked, panel, &QWidget::hide);
     layout->addWidget(header);
-    return layout;
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    auto* content = new QWidget(scroll);
+    auto* contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(12);
+    scroll->setWidget(content);
+    layout->addWidget(scroll, 1);
+    return contentLayout;
 }
 
 int main(int argc, char** argv) {
@@ -209,8 +232,10 @@ int main(int argc, char** argv) {
     AudioCapture audio;
     WorkspaceWindow window;
     window.setWindowTitle("Ligth_S0Le.0.1");
-    window.resize(1380, 820);
-    window.setMinimumSize(760, 500);
+    const QRect primaryArea = QGuiApplication::primaryScreen()
+        ? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1380, 820);
+    window.resize(QSize(1380, 820).boundedTo(primaryArea.size()));
+    window.setMinimumSize(qMin(760, primaryArea.width()), qMin(500, primaryArea.height()));
     auto* root = new QWidget;
     root->setObjectName("root");
     auto* layout = new QVBoxLayout(root);
@@ -291,15 +316,16 @@ int main(int argc, char** argv) {
     menuLayout->addLayout(grid);
     const QStringList modules = {"Áudio", "Fixtures", "Cenas", "Faders", "Sonda"};
     auto place = [&](QWidget* panel, QWidget* anchor) {
-        panel->adjustSize();
-        auto* screen = QGuiApplication::screenAt(QCursor::pos());
+        auto* screen = QGuiApplication::screenAt(anchor->mapToGlobal(anchor->rect().center()));
         if (!screen) screen = QGuiApplication::primaryScreen();
+        if (!screen) return;
         const QRect area = screen->availableGeometry();
-        // Limita o painel à área útil para nunca ficar fora da tela.
-        if (panel->width() > area.width() - 8)
-            panel->setFixedWidth(area.width() - 8);
-        if (panel->height() > area.height() - 8)
-            panel->setFixedHeight(area.height() - 8);
+        const QSize limit(qMax(1, area.width() - 8), qMax(1, area.height() - 8));
+        panel->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        panel->adjustSize();
+        const QSize desired = panel->sizeHint();
+        panel->setMaximumSize(limit);
+        panel->resize(desired.boundedTo(limit));
         // Prefere abaixo do botão; se não couber, tenta acima; por fim ajusta.
         QPoint point = anchor->mapToGlobal(QPoint(anchor->width() - panel->width(), anchor->height() + 8));
         if (point.y() + panel->height() > area.bottom() && point.y() - panel->height() - 16 > area.top())
@@ -626,7 +652,9 @@ int main(int argc, char** argv) {
         recentMenu->clear();
         for (const QString& path : workspace.recentProjects()) {
             QFileInfo info(path);
-            auto* action = recentMenu->addAction(info.completeBaseName() + "  —  " + path);
+            auto* action = recentMenu->addAction(QFontMetrics(recentMenu->font())
+                .elidedText(info.fileName(), Qt::ElideMiddle, uiSize(280)));
+            action->setToolTip(path);
             QObject::connect(action, &QAction::triggered, &window, [&, path] {
                 QSettings settings("S0LE", "Lighting");
                 QStringList recent = settings.value("projects/recent").toStringList();
