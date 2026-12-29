@@ -24,7 +24,7 @@ struct ShowFixture {
     int x = 500, y = 250, angle = 90;
     int effect = 0;
 };
-inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição"};
+inline const QStringList audioEffects{"Bandas", "Pulso", "Batida", "Arco-íris", "Perseguição", "Degradê", "Grave agudo"};
 struct ShowScene {
     QString name;
     QMap<QString, QColor> colors;

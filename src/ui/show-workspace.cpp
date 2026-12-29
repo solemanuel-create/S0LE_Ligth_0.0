@@ -446,6 +446,8 @@ void ShowWorkspace::tickImpl() {
         float master = state_.armed() ? state_.outputPercent()/100.0f : 1.0f;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const int count = int(fixtures_.size());
+        int gradCount = 0;
+        for (const auto& f : fixtures_) gradCount += f.effect == 5;
         static const bool tickDbg = std::getenv("SOLE_TICK_DEBUG") != nullptr;
         if (tickDbg)
             std::fprintf(stderr, "[tick] n=%d cap=%lld data=%p\n", count,
@@ -473,6 +475,20 @@ void ShowWorkspace::tickImpl() {
                 int step = count ? int(now / 110) % count : 0;
                 int v = i == step ? qBound(0, int((b.low + b.mid) * gain * 255), 255) : 0;
                 r = v; bl = qMin(255, v * 2 / 3); break;
+            }
+            case 5: {
+                int rank = 0;
+                for (int j = 0; j < i; ++j) rank += fixtures_[j].effect == 5;
+                float t = gradCount > 1 ? float(rank) / float(gradCount - 1) : 0.5f;
+                float m = std::clamp((b.low * 0.7f + b.mid + b.high * 1.2f) * 1.4f, 0.0f, 1.0f);
+                r = int((255.f + (70.f - 255.f) * t) * m);
+                g = int((20.f + (185.f - 20.f) * t) * m);
+                bl = int((25.f + (255.f - 25.f) * t) * m);
+                break;
+            }
+            case 6: {
+                int v = qBound(0, int(b.low * 3000), 255);
+                r = v; g = v * 2 / 5; bl = v / 10; break;
             }
             default:
                 r = qMin(255, int(b.low * gain * 255 + b.high * gain * 110));

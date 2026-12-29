@@ -290,3 +290,11 @@ Referências
 - **Código do incidente revisado**: o loop de áudio do `tickImpl` na versão que crashou (27/12) é essencialmente idêntico ao atual — a causa raiz provavelmente estava em código já alterado desde então ou era externa (Qt/driver de áudio). Estado de fixtures confirmado single-threaded; threads de áudio/DMX só acessam atômicos/mutex.
 - **Observação**: o guard `__try/__except` captura qualquer exceção SEH, incluindo C++ — em caso de fault, destrutores de objetos locais do tick não rodam (vazamento pontual, aceitável dado que faults são raros e o estado fica seguro).
 - **Verificação**: Debug e Release compilados; CTest 7/7 nas duas configurações.
+
+### Novos efeitos de áudio: Degradê e Grave agudo - 30/12/2026
+
+- **`audioEffects` ganhou dois efeitos** (índices 5 e 6, acrescentados ao fim para não quebrar projetos existentes): `"Degradê"` e `"Grave agudo"`.
+- **Degradê**: gradiente espacial entre os fixtures que usam o efeito — o primeiro acende vermelho `(255,20,25)` e o último azul claro `(70,185,255)`, com interpolação linear pela posição na lista. A intensidade segue a mistura das três bandas. Pensado para pares como PAR 1/2.
+- **Grave agudo**: reage apenas à banda LOW com ganho ~3× maior que a Batida (satura em ~8,5% do nível), cor âmbar-avermelhada (`r=v, g=0.4v`). Pensado para wash lights que devem "saltar" nos graves.
+- **Projeto exemplo atualizado**: `par-led-degrad-espectro.s0le.json` agora atribui Degradê aos PARs 1 e 2 e Grave agudo ao PAR 4; PARs 3 e 5 permanecem em "Bandas".
+- **Verificação**: Debug e Release compilados; 5/5 suítes de teste passando nas duas configurações. A resposta sonora real depende de captura WASAPI + áudio tocando — validação física pendente.
