@@ -446,3 +446,29 @@ medidores em 0); a prévia e os medidores na janela são apenas monitoramento lo
   `FlowLayout` (quebra linha em janelas estreitas em vez de cortar texto),
   larguras fixas de combos/rótulos escaladas pela mesma fatra e
   `AdjustToContents` nos combos para não elidir itens.
+
+### Comportamento de Abertura de Projeto
+
+**Por padrão, o aplicativo sole_app.exe agora abre SEM um projeto carregado** (janela em branca). O usuário pode começar do zero e carregar um projeto quando desejar.
+
+**Para abrir um projeto:** use o menu **Arquivo → Abrir** e selecione um arquivo `.s0le.json`. Apenas os arquivos abaixo são válidos (passam nos testes 5/5 fixtures):
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `examples/par-led-mmt155-validado.s0le.json` | Arquivo principal com todos os 5 PARs e cenas LOW/MID/HI |
+| `examples/par-led-degrad-espectro.s0le.json` | Demonstração de degradê de cores (PAR 1,2 = todas fractions; PAR 3,5 = apenas LOW) |
+| `examples/par-led-degrad-novo.s0le.json` | Versão alternativa do arquivo de degradê |
+
+**NUNCA use** os arquivos abaixo (foram removidos por conterem ordem errada de canais do PAR 4, causavam o aviso "patch sobreposto"):
+
+- `examples/show-audio-5pars.s0le.json` → Erro: PAR 4, canal 2 = "Vermelho" (esperava "Não identificado")
+- `examples/yamaha-sl3000-demo.s0le.json` → Mesmo problema do acima
+- `examples/000.s0le.json` → Removido (incompleto, 4 fixtures)
+
+**Regras de Ouro (Golden Rules):**
+
+1. **Validar sempre** —Use o teste `sole_par_profile_tests.exe` antes de considerar o projeto válido
+2. **Ordem PAR 4** — C1=Dimmer, C2=Não identificado, C3=Programa, C4=Não identificado, C5=Vermelho, C6=Verde, C7=Estrobo
+3. **Apenas arquivos validados** — A pasta `examples/` deve conter apenas arquivos que passem 5/5 fixtures
+4. **PAR 1,2 = todas fractions** — Captam todo o espectro áudio (LOW→Vermelho, MID→Azul, HI→Violeta)
+5. **PAR 3,5 = apenas LOW** — Apenas reagem a frequências graves (LOW=Vermelho, MID/HI=Off)
