@@ -791,7 +791,7 @@ int main(int argc, char** argv) {
     if (auto* closeBtn = probePanel->findChild<QPushButton*>("closeButton"))
         QObject::connect(closeBtn, &QPushButton::clicked, &window, [&] { seqStop(); workspace.clearProbe(); });
     QObject::connect(probeButton, &QPushButton::clicked, &window, [&] {
-        if (probePanel->isVisible()) probePanel->hide();
+        if (probePanel->isVisible()) { probePanel->hide(); seqStop(); workspace.clearProbe(); }
         else { refreshProbeTargets(); place(probePanel, probeButton); }
     });
     auto* footerTimer = new QTimer(&window);

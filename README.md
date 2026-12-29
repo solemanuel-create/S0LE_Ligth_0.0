@@ -333,3 +333,10 @@ Referências
 - **Problema**: abrir um projeto chamava `selectAudio_`, que parava a captura WASAPI sem reiniciar — o modo reativo ficava mudo ate o usuario clicar "Iniciar sincronizacao" de novo.
 - **Correcao**: se a entrada efetiva apos a troca e a mesma que estava capturando, a sincronizacao e retomada automaticamente. Entrada diferente ou projeto sem audio salvo mantem a captura desligada (estado inicial seguro).
 - **Verificacao**: sole_app compilado em Release e Debug.
+
+### Correcao: sonda travava a saida em quadro zerado - 30/12/2026
+
+- **Causa**: `setProbeFrame()` liga `probeActive_` e `frame()` passa a retornar somente o quadro da sonda. O botao "Apagar tudo" enviava quadro zerado mantendo `probeActive_` ativo, e fechar o painel pelo botao Sonda/Paineis nao chamava `clearProbe()` — a saida ficava preta para sempre, com o espetaculo "ARMADO" e audio rodando.
+- **Correcao**: fechar o painel da sonda (botao Sonda ou X) agora executa `seqStop()` + `clearProbe()`, devolvendo o controle ao espetaculo; `defaults()` tambem limpa o estado de sonda.
+- **Recuperacao imediata em versoes antigas**: clicar em "Parada segura" uma vez limpa a sonda presa.
+- **Verificacao**: sole_app compilado em Release.

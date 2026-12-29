@@ -84,7 +84,7 @@ ShowWorkspace::ShowWorkspace(QWidget* parent, const sole::LightingState& state,
 void ShowWorkspace::defaults() {
     provisionalDemo_ = false; audioFollow_ = true;
     fixtures_.clear(); scenes_.clear(); colors_.clear(); rawOverrides_.clear();
-    faderLevels_.clear(); probeFixture_ = -1;
+    faderLevels_.clear(); probeFixture_ = -1; clearProbe();
     const std::array<QString, 9> rgbw9{dimmer, red, green, blue, white, unknown, strobo, unknown, unknown};
     const std::array<QString, 9> rgb7{dimmer, red, green, blue, unknown, unknown, unknown, unknown, unknown};
     const std::array<QString, 9> rgbw7{dimmer, unknown, programa, unknown, red, green, strobo, unknown, unknown};
