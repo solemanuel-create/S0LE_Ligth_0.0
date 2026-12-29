@@ -10,7 +10,7 @@ public:
     [[nodiscard]] bool armed() const noexcept;
     [[nodiscard]] int outputPercent() const noexcept;
 private:
-    int intensity_ = 0;
+    int intensity_ = 80;
     bool armed_ = false;
 };
 }

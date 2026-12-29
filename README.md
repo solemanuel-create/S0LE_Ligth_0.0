@@ -345,3 +345,9 @@ Referências
 
 - O dimmer volta ao comportamento original (`lit ? 255 : 0`) apos relato de saida sem reacao. O efeito visual de "dimmer respirando" pode ser reintroduzido depois com validacao fisica.
 - Importante: usar sempre `build/vs2026-v145/Release/sole_app.exe` — copias antigas (`sole_app_check.exe` de builds anteriores, Debug desatualizado) nao tem as correcoes. `sole_app_check.exe` foi atualizado para a mesma build.
+
+### Correcao: Armar com intensidade 0 apagava tudo - 30/12/2026
+
+- **Causa**: `LightingState::intensity_` iniciava em 0 e nao persistia. Ao armar, `outputPercent()` retornava 0 e o master dos efeitos zerava todas as cores — a planta desarmada mostrava cores (master=1), mas ao armar tudo apagava. Explica "funciona na parada, para no Armar".
+- **Correcao**: intensidade padrao passa a 80%. O slider continua permitindo 0% manual.
+- **Verificacao**: sole_app compilado em Release e Debug.

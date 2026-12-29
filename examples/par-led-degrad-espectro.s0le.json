@@ -48,20 +48,12 @@
     {
      "type": 8,
      "params": {
-      "gainLow": 4.0,
-      "gainMid": 4.0,
-      "gainHigh": 4.0,
       "gain": 10.0,
       "sensitivity": 2.0,
-      "decayMs": 0.0,
       "speed": 0.5,
-      "depth": 1.0,
-      "saturation": 1.0,
-      "direction": 1,
-      "bassGain": 11.800000190734863,
       "mode": 2,
-      "colorA": 16711680,
-      "colorB": 3381759
+      "colorA": 3381759,
+      "colorB": 16711680
      }
     }
    ],
@@ -119,20 +111,12 @@
     {
      "type": 8,
      "params": {
-      "gainLow": 4.0,
-      "gainMid": 4.0,
-      "gainHigh": 4.0,
       "gain": 10.0,
       "sensitivity": 2.0,
-      "decayMs": 0.0,
       "speed": 0.5,
-      "depth": 1.0,
-      "saturation": 1.0,
-      "direction": 1,
-      "bassGain": 11.800000190734863,
       "mode": 2,
-      "colorA": 16711680,
-      "colorB": 3381759
+      "colorA": 3381759,
+      "colorB": 16711680
      }
     }
    ],
@@ -177,31 +161,26 @@
     }
    ],
    "combine": 0,
-   "effect": 0,
+   "effect": 8,
    "effects": [
     {
+     "type": 8,
      "params": {
-      "bassGain": 11.800000190734863,
-      "colorA": 0,
-      "colorB": 0,
-      "decayMs": 0,
-      "depth": 1,
-      "direction": 1,
-      "gain": 4,
-      "gainHigh": 6.0,
-      "gainLow": 6.0,
-      "gainMid": 6.0,
-      "saturation": 1,
-      "sensitivity": 1,
-      "speed": 1
-     },
-     "type": 0
+      "gain": 10.0,
+      "sensitivity": 2.0,
+      "speed": 0.5,
+      "mode": 2,
+      "colorA": 16711680,
+      "colorB": 3381759
+     }
     }
    ],
    "id": "par-3",
    "name": "PAR LED RGB / 3",
    "x": 500,
-   "y": 240
+   "y": 240,
+   "fxGain": 1.0,
+   "tint": "ffffff"
   },
   {
    "address": 49,
@@ -240,28 +219,16 @@
    "effect": 6,
    "effects": [
     {
-     "params": {
-      "bassGain": 5.0,
-      "colorA": 0,
-      "colorB": 0,
-      "decayMs": 0,
-      "depth": 1,
-      "direction": 1,
-      "gain": 4,
-      "gainHigh": 4,
-      "gainLow": 4,
-      "gainMid": 4,
-      "saturation": 1,
-      "sensitivity": 1.5,
-      "speed": 1
-     },
-     "type": 6
+     "type": 6,
+     "params": {}
     }
    ],
    "id": "par-4",
    "name": "PAR LED RGBW / 4",
    "x": 670,
-   "y": 240
+   "y": 240,
+   "fxGain": 1.0,
+   "tint": "ffffff"
   },
   {
    "address": 65,
@@ -297,31 +264,26 @@
     }
    ],
    "combine": 0,
-   "effect": 0,
+   "effect": 8,
    "effects": [
     {
+     "type": 8,
      "params": {
-      "bassGain": 11.800000190734863,
-      "colorA": 0,
-      "colorB": 0,
-      "decayMs": 0,
-      "depth": 1,
-      "direction": 1,
-      "gain": 4,
-      "gainHigh": 6.0,
-      "gainLow": 6.0,
-      "gainMid": 6.0,
-      "saturation": 1,
-      "sensitivity": 1,
-      "speed": 1
-     },
-     "type": 0
+      "gain": 10.0,
+      "sensitivity": 2.0,
+      "speed": 0.5,
+      "mode": 2,
+      "colorA": 16711680,
+      "colorB": 3381759
+     }
     }
    ],
    "id": "par-5",
    "name": "PAR LED RGB / 5",
    "x": 840,
-   "y": 240
+   "y": 240,
+   "fxGain": 1.0,
+   "tint": "ffffff"
   }
  ],
  "liveColors": {},
