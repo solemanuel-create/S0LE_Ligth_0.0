@@ -79,7 +79,7 @@ const QString unknown = "Não identificado";
 const QString red = "Vermelho", green = "Verde", blue = "Azul", white = "Branco";
 const QString dimmer = "Dimmer", shutter = "Obturador", strobo = "Estrobo", other = "Outro";
 const QString programa = "Programa";
-const QStringList roles{unknown, red, green, blue, white, dimmer, shutter, strobo, programa, other};
+const QStringList roles = fixtureProfileRoles();
 struct WaveformLoadResult {
     QString path;
     sole::WavWaveform waveform;

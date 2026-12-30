@@ -148,6 +148,7 @@ Cada entrega relevante deve:
 - **30/12/2026**: Importação de perfil valida objeto JSON, assinatura/versão S0LE, nome, limite de canais e campos de cada canal; perfis incompatíveis ou canais inválidos agora são rejeitados com indicação clara, sem conversão silenciosa para função/reação padrão.
 - **30/12/2026**: Validação do perfil foi extraída para um parser testável fora da janela e conectada ao importador; os testes cobrem JSON inválido, formato/versão, nome, canais, limites inclusivos dos valores e preservação do resultado após falha em parsing parcial. Build Debug/Release e CTest 11/11 em ambos passaram; nenhuma saída física foi exercitada.
 - **30/12/2026**: Faixa de faders agora permite rolagem horizontal quando a quantidade de aparelhos excede a largura disponível; vertical continua sem rolagem e os botões de seleção recebem o estilo interativo correto. Alteração de layout/estilo, sem validação física de saída.
+- **30/12/2026**: Catálogo de funções de canal centralizado e compartilhado entre patch, validação do projeto, importação de perfis e testes, removendo listas duplicadas que poderiam divergir.
 
 ### Próximas Entregas (Sprint Executiva)
 

@@ -23,6 +23,12 @@ bool readInteger(const QJsonValue& value, int fallback, int minimum, int maximum
 }
 }
 
+const QStringList& fixtureProfileRoles() {
+	static const QStringList roles{"Não identificado", "Vermelho", "Verde", "Azul", "Branco",
+								   "Dimmer", "Obturador", "Estrobo", "Programa", "Outro"};
+	return roles;
+}
+
 bool parseFixtureProfile(const QByteArray& json, const QStringList& allowedRoles,
 						 FixtureProfileData& profile, QString& error) {
 	QJsonParseError parseError{};

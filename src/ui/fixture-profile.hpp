@@ -16,5 +16,6 @@ struct FixtureProfileData {
 	std::vector<FixtureProfileChannel> channels;
 };
 
+const QStringList& fixtureProfileRoles();
 bool parseFixtureProfile(const QByteArray& json, const QStringList& allowedRoles,
 						 FixtureProfileData& profile, QString& error);

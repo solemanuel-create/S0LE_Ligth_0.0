@@ -5,8 +5,6 @@
 #include <iostream>
 
 namespace {
-const QStringList roles{"Não identificado", "Vermelho", "Verde", "Azul", "Branco",
-						"Dimmer", "Obturador", "Estrobo", "Programa", "Outro"};
 int failures = 0;
 
 void expect(bool condition, const char* message) {
@@ -17,7 +15,7 @@ void expect(bool condition, const char* message) {
 }
 
 bool parse(const QByteArray& json, FixtureProfileData& result, QString& error) {
-	return parseFixtureProfile(json, roles, result, error);
+	return parseFixtureProfile(json, fixtureProfileRoles(), result, error);
 }
 
 void reject(const QByteArray& json, const char* description) {
@@ -39,6 +37,7 @@ QByteArray profileWithChannels(int count) {
 }
 
 int main() {
+	expect(fixtureProfileRoles().size() == 10, "exposes the full supported fixture-role catalog");
 	FixtureProfileData result;
 	QString error;
 	expect(parse(R"({"format":"S0LE fixture profile","version":1,"name":" PAR ","channels":[{"role":"Vermelho","idle":32,"audioSource":2}]})",
