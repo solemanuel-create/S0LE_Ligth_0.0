@@ -328,7 +328,7 @@ int main(int argc, char** argv) {
             "<h2>S0LE_Ligth 0.1</h2>"
             "<p>Aplicativo desktop de iluminação profissional</p>"
             "<p>Versão 0.1 - Desenvolvido para controle de iluminação DMX/Art-Net</p>"
-            "<p>© 2026 Felipe - Todos os direitos reservados</p>");
+            "<p>© 2026 S0Le - Todos os direitos reservados</p>");
     };
     // Empurrar os elementos restantes para a esquerda, logo fica à direita
     top->addStretch();
