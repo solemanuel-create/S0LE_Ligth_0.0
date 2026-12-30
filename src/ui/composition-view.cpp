@@ -4,6 +4,7 @@
 #include <QFormLayout>
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -159,14 +160,15 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
         bool active = view_->toggleGridMode();
         grid->setText(active ? "Voltar à planta 2D" : "Modo Grade DMX");
     });
-    auto* alignRow = new QHBoxLayout;
+    auto* alignGrid = new QGridLayout;
     auto* alignX = new QPushButton("Alinhar X");
     auto* alignY = new QPushButton("Alinhar Y");
     auto* distX = new QPushButton("Distribuir X");
     auto* distY = new QPushButton("Distribuir Y");
-    alignRow->addWidget(alignX); alignRow->addWidget(alignY);
-    alignRow->addWidget(distX); alignRow->addWidget(distY);
-    layout->addLayout(alignRow);
+    alignGrid->addWidget(alignX, 0, 0); alignGrid->addWidget(alignY, 0, 1);
+    alignGrid->addWidget(distX, 1, 0); alignGrid->addWidget(distY, 1, 1);
+    alignGrid->setColumnStretch(0, 1); alignGrid->setColumnStretch(1, 1);
+    layout->addLayout(alignGrid);
     auto* demo=new QPushButton("Demonstrar na planta"); layout->addWidget(demo);
     connect(demo,&QPushButton::clicked,this,[this,demo] {
         bool active=view_->toggleDemo(); demo->setText(active ? "Encerrar demonstração" : "Demonstrar na planta");
@@ -187,11 +189,14 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     channels_=new QTableWidget(0,4); channels_->setHorizontalHeaderLabels({"Canal","Função","Reação","Valor"});
     channels_->setAlternatingRowColors(true);
     channels_->verticalHeader()->hide();
-    channels_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
-    channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+    channels_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Fixed);
+    channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Interactive);
     channels_->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Stretch);
     channels_->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Fixed);
-    channels_->setColumnWidth(3,78); layout->addWidget(channels_,1);
+    channels_->setColumnWidth(0,48);
+    channels_->setColumnWidth(1,96);
+    channels_->setColumnWidth(3,58);
+    layout->addWidget(channels_,1);
     raw_=new QPushButton("Aplicar valores DMX"); layout->addWidget(raw_);
     status_=new QLabel("Selecione um aparelho na planta."); status_->setWordWrap(true); layout->addWidget(status_);
     auto* scroll = new QScrollArea(this);

@@ -16,7 +16,7 @@ O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do 
 ### P2 - Equipamentos e Fixtures
 - Editor Fixtures e patch com modelos iniciais (PAR LED RGBW 7ch, MMT155 9ch, Moving Head genérico), duplicação e validação de sobreposições
 - Busca do patch por nome, endereço DMX ou número de canais; alocação automática de faixa livre ao adicionar, duplicar ou importar perfil
-- Inspector e editor de perfis com coluna "Reação" por canal (Efeito/Low/Mid/HI/Mix); pré-visualização visual do mapa de canais ainda pendente
+- Inspector e editor de perfis com coluna "Reação" por canal (Efeito/Low/Mid/HI/Mix); mapa do patch pré-visualizado durante a edição
 - Sonda DMX manual segura (já implementada)
 
 ### P3 - Áudio Reativo Avançada
@@ -143,12 +143,13 @@ Cada entrega relevante deve:
 - **30/12/2026**: Menus receberam tooltips de orientação; removida atualização duplicada ao abrir projeto recente e agora um arquivo ausente gera aviso claro. O guia F1 foi alinhado aos menus e aos recursos de efeitos realmente expostos na interface.
 - **30/12/2026**: Editor de patch ganhou busca por nome, endereço ou quantidade de canais; seleção de fixture baseada em ID permanece correta após filtrar. Adicionar, duplicar e importar agora compartilham alocação de faixa DMX livre, com mensagem explícita quando não há espaço.
 - **30/12/2026**: Editor de perfil mostra o mapa de canais e a faixa DMX atualizados em tempo real; aponta endereço fora do universo ou sobreposição com fixture existente antes de salvar. Essa é uma validação local de patch, não uma confirmação física do mapa do aparelho.
+- **30/12/2026**: Inspector reorganizado em grade 2×2 para ações de alinhamento/distribuição e colunas DMX dimensionadas para reduzir overflow. Em 1600×900, UI Automation confirmou o estado desarmado/saídas inativas e que as ações de alinhamento e cabeçalhos da tabela cabem nos limites da janela após o ajuste; o controle inferior de valores DMX fica na área rolável. Captura visual não pôde ser inspecionada nesta sessão; 800×550 e DPI alto seguem pendentes.
 
 ### Próximas Entregas (Sprint Executiva)
 
-- **FASE 1 (parcial)**: Ícone multi-resolução runtime e recurso `.ico` do executável entregues; estilos de diálogo centralizados; inspeção visual manual nos tamanhos alvo ainda pendente.
+- **FASE 1 (parcial)**: Ícone multi-resolução runtime e recurso `.ico` do executável entregues; estilos centralizados; grade 2×2 e colunas compactas no inspector. Inspeção visual manual, 800×550 e DPI alto ainda pendentes.
 - **FASE 2 (parcial)**: Tooltips e revisão de caminhos dos cinco menus reais, remoção de atualização redundante e correção do guia F1 sobre efeitos; inspeção visual dos menus e revisão completa de redundâncias ainda pendentes.
-- **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal, busca e pré-visualização ao vivo do mapa/faixa DMX entregues; validação visual e confirmação física dos perfis seguem pendentes.
+- **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal, busca, alocação automática e pré-visualização ao vivo do mapa/faixa DMX entregues; validação visual e confirmação física dos perfis seguem pendentes.
 - **FASE 4**: Timeline/Cues BPM/Cues + 14 efeitos parametrizados; fallback seguro (guard SEH + log %TEMP%\sole-tick.log)
 - **FASE 5**: USB Open-DMX via FTDI (src/infrastructure); Faders por aparelho 0–100% com liveLevels persistido
 - **FASE 6**: Timeline/Cues completa; persistência {audioFile,bpm,snapToBeat,cues}; fechamento seguro automatizado
