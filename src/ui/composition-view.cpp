@@ -331,11 +331,18 @@ FaderStrip::FaderStrip(ShowWorkspace& workspace, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
-    row_ = new QHBoxLayout;
+    auto* scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* content = new QWidget(scroll);
+    row_ = new QHBoxLayout(content);
     row_->setContentsMargins(0, 0, 0, 0);
     row_->setSpacing(10);
     row_->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
-    layout->addLayout(row_, 1);
+    scroll->setWidget(content);
+    layout->addWidget(scroll, 1);
     rebuild();
 }
 void FaderStrip::refresh() { rebuild(); }

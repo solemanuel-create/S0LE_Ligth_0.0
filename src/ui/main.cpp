@@ -1509,9 +1509,9 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         QLabel#value { color: #00e5ff; font-size: %3px; font-weight: 700; }
         QLabel#status { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 7px 12px; }
         QLabel#status[armed="true"] { color: #3dffc8; border-color: #1f7a5c; }
-        QLabel#faderName { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 4px 2px; font-size: %2px; }
-        QLabel#faderName:hover { color: #00e5ff; border-color: #1f6a80; }
-        QLabel#faderName:pressed { background: #0f2432; }
+        QPushButton#faderName { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a; border-radius: 4px; padding: 4px 2px; font-size: %2px; }
+        QPushButton#faderName:hover { color: #00e5ff; border-color: #1f6a80; }
+        QPushButton#faderName:pressed { background: #0f2432; }
         QLabel#faderValue { color: #00e5ff; font-size: %2px; font-weight: 700; }
         QDialog, QMessageBox, QFileDialog, QInputDialog { background: #070f18; color: #d8e8f0; }
         QDialog QLabel, QMessageBox QLabel { color: #d8e8f0; }
