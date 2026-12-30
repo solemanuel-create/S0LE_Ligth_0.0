@@ -1647,8 +1647,10 @@ void ShowWorkspace::timeline() {
         }
         qint64 now = playbackMode ? qint64(wavPlayback_.positionMs())
                                   : elapsed + (clock.isValid() ? clock.elapsed() : 0);
-        if (playbackMode && lastPlaybackPosition >= 0 && now < lastPlaybackPosition)
+        if (playbackMode && lastPlaybackPosition >= 0 && now < lastPlaybackPosition) {
             fired.assign(cues_.size(), false);
+            fadeActive = false;
+        }
         lastPlaybackPosition = playbackMode ? now : -1;
         const QString playbackState = playbackMode
             ? (playbackStatus == WasapiPlayback::Status::Paused ? "Pausado" : "Reproduzindo WAV")
@@ -1693,6 +1695,7 @@ void ShowWorkspace::timeline() {
         if (!playbackMode && total > 0 && now >= total) {
             if (loop->isChecked()) {
                 elapsed = 0; clock.start(); fired.assign(cues_.size(), false);
+                fadeActive = false;
             } else {
                 stopTimeline();
             }
