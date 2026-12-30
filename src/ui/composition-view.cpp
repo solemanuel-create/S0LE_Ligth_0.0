@@ -185,6 +185,7 @@ CompositionInspector::CompositionInspector(ShowWorkspace& workspace, Composition
     color_=new QPushButton("Cor de prévia / controle"); layout->addWidget(color_);
     auto* profile=new QPushButton("Editar perfis e funções"); layout->addWidget(profile);
     channels_=new QTableWidget(0,4); channels_->setHorizontalHeaderLabels({"Canal","Função","Reação","Valor"});
+    channels_->setAlternatingRowColors(true);
     channels_->verticalHeader()->hide();
     channels_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
     channels_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);

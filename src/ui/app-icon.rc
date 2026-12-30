@@ -1,0 +1,2 @@
+#define IDI_S0LE_ICON 101
+IDI_S0LE_ICON ICON "s0le.ico"

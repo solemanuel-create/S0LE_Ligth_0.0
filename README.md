@@ -10,13 +10,13 @@ O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do 
 - Legibilidade humana primeira: menus, rótulos, tooltips em português; sem jargão técnico desnecessário na UI principal
 - Tema cyberpunk minimalista consistente: #05080d com acentos ciano #00e5ff e magenta #ff2ea6
 - Barra superior FlowLayout: quebra linha em janelas estreitas; larguras escaladas pela fonte adaptativa
-- Revisão completa dos menus (Arquivo, Espetáculo, Painéis, Efeitos, Ajuda): agrupamento lógico, rótulos claros, atalhos visíveis, tooltips explicativos, ícones coerentes, separadores
-- Eliminar redundâncias: função única e clara por botão
+- Revisão dos menus reais (Arquivo, Configurações, Espetáculo, Exibir e Ajuda) e do botão flutuante Painéis: agrupamento lógico, rótulos claros, atalhos visíveis e tooltips explicativos
+- Eliminar redundâncias e manter o guia F1 coerente com as ações realmente disponíveis
 
 ### P2 - Equipamentos e Fixtures
-- Editor Fixtures e patch com mínimo de cliques; modelos iniciais (PAR LED RGBW 7ch, MMT155 9ch, Moving Head genérico)
-- Busca/filtro de equipamentos; pré-visualização do mapa de canais
-- Inspector e editor de perfis com coluna "Reação" por canal (Efeito/Low/Mid/HI/Mix)
+- Editor Fixtures e patch com modelos iniciais (PAR LED RGBW 7ch, MMT155 9ch, Moving Head genérico), duplicação e validação de sobreposições
+- Busca do patch por nome, endereço DMX ou número de canais; alocação automática de faixa livre ao adicionar, duplicar ou importar perfil
+- Inspector e editor de perfis com coluna "Reação" por canal (Efeito/Low/Mid/HI/Mix); pré-visualização visual do mapa de canais ainda pendente
 - Sonda DMX manual segura (já implementada)
 
 ### P3 - Áudio Reativo Avançada
@@ -25,22 +25,13 @@ O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do 
 - 14 efeitos parametrizados via motor combineEffectLayers (até 5 camadas, Aditivo/Substitutivo/Máximo)
 - Seguir áudio toggle (já implementado); Painel Áudio limpo (sem FFT desnecessária)
 
-### P3 - Mapeamento MIDI e Controladores (NOVA SEÇÃO)
-- **Mapeamento MIDI configurável**: Ativar/desativar via checkbox no painel de áudio; permite controlar parâmetros do app usando qualquer controlador MIDI compatível
-- **Dispositivos suportados**: Microsoft MIDI Mapper, Akai APC key 25, Akai APC key 40 e outros controladores MIDI genéricos
-- **Modo Learn**: Clique em "Modo Learn" e pressione um controle no seu dispositivo MIDI para atribuir aquele controle a um parâmetro do app (ex.: fader MIDI controla ganho LOW, knob controla intensidade, pads acionam cenas)
-- **Perfis AKAI APC key**: 
-  - *AKAI APC key 25*: 8 faders assignáveis + 8 knobs + 16 pads RGB - mapeamento automático quando detectado
-  - *AKAI APC key 40*: 8 faders assignáveis + 8 knobs + 16 pads RGB + display integrado - mapeamento avançado com feedback de display
-- **Persistência de mapeamentos**: Atribuições MIDI salvas por projeto no `.s0le.json` e em preferências globais via QSettings; restauradas automaticamente ao abrir projetos
-- **Atribuições por parâmetro**: Mapear controles MIDI para:
-  - Ganho LOW/MID/HI do áudio
-  - Nível de intensidade (Calm/Normal/Inteense)
-  - Efeitos parametrizados (14 tipos disponíveis)
-  - Faders por aparelho (0–100%)
-  - Qualquer outro parâmetro da interface
-- **Visual feedback**: Parâmetros com mapeamento MIDI exibem ícone de nota musical e tooltip indicando qual controle MIDI está atribuído
-- **Exemplo de configuração**: No painel de áudio, marque "Ativar mapeamento MIDI", selecione seu dispositivo na lista, clique em "Modo Learn" e pressione o controle desejado no seu controlador MIDI
+### P3 - Entrada MIDI (WinMM)
+- Enumera entradas MIDI que o Windows reporta e permite selecionar e abrir uma delas no painel de áudio.
+- MIDI Learn associa mensagens Control Change e Note On/Off ao nível mestre, ganho geral, ganhos LOW/MID/HI, suavização ou limiar de strobe.
+- Mapeamentos ficam nas preferências globais do aplicativo via QSettings; não são armazenados no projeto `.s0le.json`.
+- O APC Key 25 pode ser usado como controlador MIDI genérico. Não há perfil automático, mapeamento de pads para cenas, saída/feedback MIDI nem suporte especial ao APC Key 40.
+- O callback WinMM apenas coloca mensagens numa fila; a aplicação dos controles ocorre na thread da interface.
+- A enumeração do Windows confirma a presença do dispositivo, mas a entrada física deve ser validada movendo controles com o Learn ativo.
 
 ### P3 - Saídas Físicas e Segurança
 - Art-Net UDP (Lumikit PRO 2 RDM): universo 0 → XLR 0; status ao vivo "Composição enviada — N canais ativos"
@@ -136,7 +127,7 @@ ctest --preset debug
 Cada entrega relevante deve:
 1. Atualizar este README com registro datado do que mudou
 2. Declarar o que foi validado fisicamente vs. apenas simulado
-3. Documentar problemas conhecidos (RDM, MIDI, OSC, ArtPoll, protocolos USB alternativos permanecem pendentes — declarar explicitamente)
+3. Documentar limitações conhecidas (RDM, OSC, ArtPoll e protocolos USB alternativos pendentes; MIDI disponível apenas como entrada genérica com Learn dos parâmetros listados)
 4. Registrar a conformidade com as 10 Regras de Ouro
 
 ### Registro de Entregas
@@ -145,12 +136,18 @@ Cada entrega relevante deve:
 - **28/12/2026**: Tema cyberpunk implementado; tipografia adaptativa; sonda DMX manual fluxo seguro
 - **29/12/2026**: Áudio reativo LOW/MID/HI configurado; menus estrutura iniciais; README com 35+ seções
 - **30/12/2026**: Interface cyberpunk finalizada; CTest 7/7 aprovado (Debug/Release); .gitignore atualizado (nul artifact)
+- **30/12/2026**: Guia F1 atualizado com uso e limites reais do MIDI Learn WinMM; pads Note On/Off tratados como controle momentâneo. Entrada física do APC ainda não validada.
+- **30/12/2026**: Ícone vetorial do produto gerado em sete tamanhos por Qt/QPainter, aplicado à janela, barra de tarefas e marca da interface; removida dependência do caminho local `C:/Users/FELIPE/Pictures/Logo-S0le.png`.
+- **30/12/2026**: Ícone `.ico` com tamanhos 16–256 px incorporado como recurso Win32 ao executável; recurso `RT_GROUP_ICON` confirmado nos artefatos Debug e Release; permanece também o QIcon runtime.
+- **30/12/2026**: Tema dos diálogos unificado no stylesheet global (janelas, grupos, tabelas, listas, abas e textos); removido override visual exclusivo da janela de efeitos; tabelas de patch, cenas, cues e inspector com linhas alternadas.
+- **30/12/2026**: Menus receberam tooltips de orientação; removida atualização duplicada ao abrir projeto recente e agora um arquivo ausente gera aviso claro. O guia F1 foi alinhado aos menus e aos recursos de efeitos realmente expostos na interface.
+- **30/12/2026**: Editor de patch ganhou busca por nome, endereço ou quantidade de canais; seleção de fixture baseada em ID permanece correta após filtrar. Adicionar, duplicar e importar agora compartilham alocação de faixa DMX livre, com mensagem explícita quando não há espaço.
 
 ### Próximas Entregas (Sprint Executiva)
 
-- **FASE 1**: Gerar ícone .ico multi-resolução + QIcon com fallback .qrc; tema cyberpunk consistente em todos diálogos
-- **FASE 2**: Revisão completa dos 5 menus + atualização Ajuda → Guia de uso (F1); eliminar redundâncias
-- **FASE 3**: Editor Fixtures e patch com modelos iniciais; importação/exportação perfis JSON; Inspector com coluna "Reação"
+- **FASE 1 (parcial)**: Ícone multi-resolução runtime e recurso `.ico` do executável entregues; estilos de diálogo centralizados; inspeção visual manual nos tamanhos alvo ainda pendente.
+- **FASE 2 (parcial)**: Tooltips e revisão de caminhos dos cinco menus reais, remoção de atualização redundante e correção do guia F1 sobre efeitos; inspeção visual dos menus e revisão completa de redundâncias ainda pendentes.
+- **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal e busca do patch entregues; pré-visualização do mapa por perfil e validação visual/operacional ainda pendentes.
 - **FASE 4**: Timeline/Cues BPM/Cues + 14 efeitos parametrizados; fallback seguro (guard SEH + log %TEMP%\sole-tick.log)
 - **FASE 5**: USB Open-DMX via FTDI (src/infrastructure); Faders por aparelho 0–100% com liveLevels persistido
 - **FASE 6**: Timeline/Cues completa; persistência {audioFile,bpm,snapToBeat,cues}; fechamento seguro automatizado
@@ -172,6 +169,17 @@ Revisar o README ao concluir cada entrega relevante e sempre que mudarem as depe
 - Executáveis em `build/vs2026-v145/Debug` e `build/vs2026-v145/Release`.
 - O preset `vs2026` usa v145. Defina `CMAKE_PREFIX_PATH` para a instalação local do Qt ao configurar.
 - A execução da janela e o hardware físico ainda precisam de validação.
+
+### Ícone da aplicação
+
+- O ícone da janela, barra de tarefas e marca da interface é desenhado por Qt/QPainter em sete tamanhos (16–256 px); a versão `.ico` equivalente é compilada como recurso Win32 dentro do executável, para uso pelo Explorer.
+- O asset do projeto está em `src/ui/s0le.ico`, referenciado por `src/ui/app-icon.rc`; não depende de arquivos pessoais ou caminhos absolutos do desenvolvedor. QtGui/Qt Widgets existentes bastam para o ícone em runtime.
+- Validação: builds Debug/Release concluídos; `RT_GROUP_ICON` foi encontrado nos dois executáveis; CTest 10/10 em ambas as configurações. A aparência no Explorer/DPI ainda requer inspeção visual após atualizar seu cache de ícones.
+
+### Tema unificado dos diálogos
+
+- Diálogos padrão, mensagens, seletores, grupos, listas, tabelas e abas agora usam a paleta global em vez de superfícies claras/do sistema. O stylesheet específico de `EffectsWindow` foi removido para evitar divergência; todas as tabelas principais ativam linhas alternadas para leitura de canais e cues.
+- Validação automática: build e CTest em Debug/Release. **Inspeção visual** em 1600×900, 800×550 e DPI alto ainda não realizada; verificar cortes/contraste nos diálogos longos antes de declarar a fase concluída.
 
 ### Interface de controle atualizada
 
@@ -211,7 +219,7 @@ Revisar o README ao concluir cada entrega relevante e sempre que mudarem as depe
 
 **Menu de Ajuda do Aplicativo**
 
-O aplicativo sole_app.exe inclui o menu **Ajuda → Guia de uso** (atalho F1) com um tutorial completo: o que o app faz, regras de segurança (saída desarmada por padrão e parada segura), ordem de programação do patch, referência de cada botão da barra superior e dos painéis, intensidade/armar, áudio e efeitos sonoros, cenas, saída USB DMX, saída Art-Net, faders por aparelho, planta e propriedades, checklist de diagnóstico ("por que nada acontece?"), formato do projeto `.s0le.json` e limitações conhecidas (RDM, MIDI e OSC não implementados).
+O aplicativo inclui **Ajuda → Guia de uso** (F1), com segurança, patch, áudio, MIDI Learn WinMM, efeitos, cenas, saídas, faders, planta, projetos e diagnóstico. A seção MIDI descreve os parâmetros Learn disponíveis, persistência global e limites atuais (sem mapeamento de cenas/pads ou saída MIDI). RDM e OSC seguem não implementados.
 
 ### Guia de Validação Física
 
@@ -392,12 +400,12 @@ Após validar o mapa, selecione o dispositivo correto no botão USB DMX (ou Disp
 - **Coerência de UI**: rodapé vivo mostra ÁUDIO/ART-NET/USB DMX em tempo real; painel Art-Net com controle único Ativar/Desativar (o checkbox "Autorizar" redundante foi removido após dessincronia observada); botões do topo renomeados para "Dispositivos" e "USB DMX"; `sendArt` calcula o quadro uma única vez e só atualiza o status quando o texto muda.
 - **Novo exemplo**: `examples/par-led-mmt155-validado.s0le.json` (projeto de áudio com os 5 PARs e efeitos atribuídos).
 
-### Problema conhecido: crash ao iniciar captura de áudio após abrir projeto
+### Investigação de crash em Release
 
-- **Sintoma**: `sole_app.exe` fechava com violação de acesso `0xc0000005`.
-- **Diagnóstico (28/12)**: dump analisado com dbghelp — a falha ocorre dentro de `ShowWorkspace::tickImpl()`, no loop do "seguir áudio", sempre no fixture com efeito **Batida** (case 2). O registrador aponta para uma leitura de ponteiro inválido (`0x1a2bc…`, região de heap não comprometida), consistente com um `QString` de fixture corrompido ou dado adjacente sobrescrito. ASan não reproduziu (layout de heap diferente).
-- **Mitigação aplicada**: `tick()` agora executa `tickImpl()` dentro de um guard SEH (`__try/__except`). Na primeira falha, o seguimento de áudio é desligado (`audioFollow_ = false`) e os quadros seguintes usam o caminho estático — o processo **não morre** e a saída física fica em estado seguro. O fault é registrado em `stderr` e em `%TEMP%\sole-tick.log` (com timestamp e registradores completos) para análise — o log persiste mesmo quando o app é aberto sem console.
-- **Status**: a corrupção de heap original ainda está sob investigação. O fail-safe garante estabilidade em live, mas o efeito de áudio fica desativado até reabrir o projeto ou religar "Seguir áudio" se o defeito se repetir. Suspeitas restantes: escrita fora dos limites em código de UI ou biblioteca Qt durante edição de patch.
+- Dumps históricos de `sole_app.exe` registram violações de acesso `0xc0000005`, incluindo leituras de endereço inválido. Os símbolos e binários correspondentes não estão disponíveis; não é possível mapear essas falhas com segurança para as fontes atuais.
+- Uma análise anterior atribuiu o crash ao loop de áudio de `ShowWorkspace::tickImpl()`, mas essa conclusão não é sustentada pelos dumps examinados posteriormente. O log `%TEMP%\\sole-tick.log` não confirmou a hipótese; o guard SEH do tick permanece apenas como fail-safe, não como correção da causa.
+- A revisão do encerramento encontrou um callback de `QObject::destroyed` ligado à janela principal que capturava estado local de `main`, potencialmente já fora do tempo de vida durante a destruição dos widgets após o event loop. O callback foi removido e o shutdown agora para explicitamente a sequência da sonda. Esse defeito de tempo de vida foi corrigido, mas não foi reproduzido sob instrumentação nem confirmado como causa dos dumps históricos. Fechar a investigação exige reproduzir com o binário/PDB correspondentes ou capturar novo dump instrumentado.
+- **Verificação atual**: Debug e Release compilados; CTest 10/10 em ambas as configurações. Não foi feito novo teste de fechar o app: já havia uma instância Release em execução e ela foi preservada.
 
 ### Faders por aparelho e visual cyberpunk - 28/12/2026
 

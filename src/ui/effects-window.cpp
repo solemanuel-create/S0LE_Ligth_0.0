@@ -133,35 +133,6 @@ EffectsWindow::EffectsWindow(QWidget* parent, ShowWorkspace& workspace,
                              std::function<sole::BandLevels()> levels)
     : QDialog(parent, Qt::Tool), ws_(workspace), levels_(levels) {
     setWindowTitle("S0LE_Ligth — Efeitos Reativos");
-    setStyleSheet(
-        "QDialog { background: #070c12; color: #e8eef4; }"
-        "QGroupBox { color: #9fc3d8; border: 1px solid #173247; border-radius: 8px;"
-        "            margin-top: 10px; padding-top: 8px; font-weight: 600; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }"
-        "QListWidget { background: #0b1520; color: #e8eef4; border: 1px solid #173247;"
-        "              border-radius: 6px; outline: none; }"
-        "QListWidget::item { padding: 6px; }"
-        "QListWidget::item:selected { background: #123247; color: #ffffff; }"
-        "QPushButton { background: #0f2233; color: #e8eef4; border: 1px solid #1d4a63;"
-        "              border-radius: 6px; padding: 6px 12px; }"
-        "QPushButton:hover { background: #16405a; }"
-        "QPushButton:pressed { background: #0d3145; }"
-        "QComboBox { background: #0b1520; color: #e8eef4; border: 1px solid #173247;"
-        "            border-radius: 6px; padding: 4px 8px; }"
-        "QComboBox QAbstractItemView { background: #0b1520; color: #e8eef4;"
-        "                              selection-background-color: #123247; }"
-        "QTabWidget::pane { border: 1px solid #173247; border-radius: 6px; }"
-        "QTabBar::tab { background: #0b1520; color: #9fc3d8; padding: 8px 18px;"
-        "               border: 1px solid #173247; border-bottom: none;"
-        "               border-top-left-radius: 6px; border-top-right-radius: 6px; }"
-        "QTabBar::tab:selected { background: #123247; color: #ffffff; }"
-        "QSlider::groove:horizontal { height: 6px; background: #0b1520;"
-        "                             border: 1px solid #173247; border-radius: 3px; }"
-        "QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #35c4ff;"
-        "                             border-radius: 8px; }"
-        "QSlider::sub-page:horizontal { background: #1d6a94; border-radius: 3px; }"
-        "QCheckBox { color: #e8eef4; spacing: 8px; }"
-        "QLabel { color: #c8d8e4; }");
     const QRect available = (parent && parent->screen())
         ? parent->screen()->availableGeometry()
         : (QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry()

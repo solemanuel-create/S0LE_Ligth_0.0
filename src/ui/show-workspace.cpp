@@ -858,13 +858,36 @@ void ShowWorkspace::fixtures() {
     dialog.setWindowTitle("Fixtures / Patch DMX");
     auto* layout = scrollableDialogLayout(dialog);
     fitDialogToScreen(dialog, QSize(580, 420));
+    auto* search = new QLineEdit;
+    search->setPlaceholderText("Buscar por nome, endereço DMX ou canais…");
+    search->setClearButtonEnabled(true);
+    layout->addWidget(search);
     auto* list = new QListWidget; layout->addWidget(list);
     auto* occupancy = new QLabel; occupancy->setWordWrap(true); layout->addWidget(occupancy);
-    auto fill = [&] {
+    auto fixtureIndexForCurrent = [&] {
+        const auto* item = list->currentItem();
+        if (!item) return -1;
+        const QString selectedId = item->data(Qt::UserRole).toString();
+        for (int i = 0; i < int(fixtures_.size()); ++i)
+            if (fixtures_[std::size_t(i)].id == selectedId) return i;
+        return -1;
+    };
+    auto fill = [&](const QString& preferredId = QString{}) {
+        QString selectedId = preferredId;
+        if (selectedId.isEmpty() && list->currentItem())
+            selectedId = list->currentItem()->data(Qt::UserRole).toString();
         list->clear();
-        for (const auto& f : fixtures_)
-            list->addItem(QString("%1   ·   %2   ·   %3 canais").arg(f.address, 3, 10, QLatin1Char('0'))
-                          .arg(f.name).arg(f.channels.size()));
+        const QString query = search->text().trimmed();
+        for (const auto& f : fixtures_) {
+            const QString entry = QString("%1   ·   %2   ·   %3 canais")
+                .arg(f.address, 3, 10, QLatin1Char('0')).arg(f.name).arg(f.channels.size());
+            if (!query.isEmpty() && !entry.contains(query, Qt::CaseInsensitive)) continue;
+            auto* item = new QListWidgetItem(entry);
+            item->setData(Qt::UserRole, f.id);
+            list->addItem(item);
+            if (f.id == selectedId) list->setCurrentItem(item);
+        }
+        if (!list->currentItem() && list->count() > 0) list->setCurrentRow(0);
         std::array<bool, 512> used{};
         int occupied = 0;
         for (const auto& f : fixtures_) {
@@ -882,6 +905,17 @@ void ShowWorkspace::fixtures() {
             if (universeBlock % 4 == 3) blocks += "\n";
         }
         occupancy->setText(QString("Ocupação DMX: %1/512 canais usados\n%2").arg(occupied).arg(blocks));
+    };
+    QObject::connect(search, &QLineEdit::textChanged, &dialog, [&](const QString&) { fill(); });
+    auto findFreeAddress = [&](int footprint) {
+        for (int address = 1; address + footprint - 1 <= 512; ++address) {
+            const bool free = std::none_of(fixtures_.begin(), fixtures_.end(), [&](const ShowFixture& other) {
+                return address < other.address + int(other.channels.size())
+                    && address + footprint > other.address;
+            });
+            if (free) return address;
+        }
+        return 0;
     };
     auto* row = new QHBoxLayout; layout->addLayout(row);
     auto* add = button(row, "Adicionar");
@@ -909,6 +943,7 @@ void ShowWorkspace::fixtures() {
         form->addRow("Modo / canais", count);
         auto* table = new QTableWidget(0, 4);
         table->setHorizontalHeaderLabels({"Canal", "Função", "Reação", "Valor aberto"});
+        table->setAlternatingRowColors(true);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         body->addWidget(table);
         std::vector<ShowChannel> channels = f.channels;
@@ -984,40 +1019,37 @@ void ShowWorkspace::fixtures() {
     };
     auto commit = [&](ShowFixture f, int index) {
         auto old = fixtures_;
-        if (index < 0) fixtures_.push_back(f); else fixtures_[index] = f;
+        if (index < 0) fixtures_.push_back(f); else fixtures_[std::size_t(index)] = f;
         QString reason;
         if (!validPatch(&reason)) {
             fixtures_ = old; QMessageBox::warning(&dialog, "Patch", reason); return;
         }
-        changed(); fill();
-        list->setCurrentRow(index < 0 ? int(fixtures_.size())-1 : index);
+        changed();
+        if (!search->text().isEmpty()) search->clear();
+        fill(f.id);
     };
     connect(add, &QPushButton::clicked, &dialog, [&] {
-        ShowFixture f{id(), "Novo PAR", 1, std::vector<ShowChannel>(7)};
-        while (f.address < 512) {
-            bool free = true;
-            for (const auto& x : fixtures_)
-                if (f.address < x.address + int(x.channels.size()) && f.address + 7 > x.address) free = false;
-            if (free) break;
-            ++f.address;
+        const int address = findFreeAddress(7);
+        if (address == 0) {
+            QMessageBox::information(&dialog, "Patch cheio", "Não há espaço contínuo para um fixture de 7 canais neste universo.");
+            return;
         }
+        ShowFixture f{id(), "Novo PAR", address, std::vector<ShowChannel>(7)};
         if (editFixture(f)) commit(f, -1);
     });
     connect(edit, &QPushButton::clicked, &dialog, [&] {
-        int i = list->currentRow(); if (i < 0) return;
+        int i = fixtureIndexForCurrent(); if (i < 0) return;
         auto f = fixtures_[i]; if (editFixture(f)) commit(f, i);
     });
     connect(clone, &QPushButton::clicked, &dialog, [&] {
-        int i = list->currentRow(); if (i < 0) return;
-        auto f = fixtures_[i]; f.id = id(); f.name += " / cópia"; f.address = 1;
-        while (f.address + int(f.channels.size()) - 1 <= 512) {
-            bool free = true;
-            for (const auto& x : fixtures_)
-                if (f.address < x.address + int(x.channels.size())
-                    && f.address + int(f.channels.size()) > x.address) free = false;
-            if (free) break;
-            ++f.address;
+        int i = fixtureIndexForCurrent(); if (i < 0) return;
+        auto f = fixtures_[std::size_t(i)];
+        const int address = findFreeAddress(int(f.channels.size()));
+        if (address == 0) {
+            QMessageBox::information(&dialog, "Patch cheio", "Não há espaço contínuo para duplicar este fixture no universo.");
+            return;
         }
+        f.id = id(); f.name += " / cópia"; f.address = address;
         if (editFixture(f)) commit(f, -1);
     });
     connect(importProfile, &QPushButton::clicked, &dialog, [&] {
@@ -1043,38 +1075,32 @@ void ShowWorkspace::fixtures() {
                 ? sole::AudioBandSource(audioSource) : sole::AudioBandSource::Effect;
             channels.push_back({role, qBound(0, channel["idle"].toInt(0), 255), source});
         }
-        ShowFixture f{id(), root["name"].toString("Perfil importado"), 1, channels};
-        for (; f.address + int(f.channels.size()) - 1 <= 512; ++f.address) {
-            bool free = true;
-            for (const auto& x : fixtures_)
-                if (f.address < x.address + int(x.channels.size())
-                    && f.address + int(f.channels.size()) > x.address) free = false;
-            if (free) break;
-        }
-        if (f.address + int(f.channels.size()) - 1 > 512) {
+        const int address = findFreeAddress(int(channels.size()));
+        if (address == 0) {
             QMessageBox::warning(&dialog, "Perfil", "Não há espaço no universo DMX para este perfil."); return;
         }
+        ShowFixture f{id(), root["name"].toString("Perfil importado"), address, channels};
         if (editFixture(f)) commit(f, -1);
     });
     connect(exportProfile, &QPushButton::clicked, &dialog, [&] {
-        int i = list->currentRow();
+        int i = fixtureIndexForCurrent();
         if (i < 0) { QMessageBox::information(&dialog, "Perfil", "Selecione um fixture para exportar."); return; }
-        QString path = QFileDialog::getSaveFileName(&dialog, "Exportar perfil", fixtures_[i].name + ".json", "Perfis S0LE (*.json)");
+        QString path = QFileDialog::getSaveFileName(&dialog, "Exportar perfil", fixtures_[std::size_t(i)].name + ".json", "Perfis S0LE (*.json)");
         if (path.isEmpty()) return;
         if (!path.endsWith(".json", Qt::CaseInsensitive)) path += ".json";
         QJsonArray channels;
-        for (const auto& c : fixtures_[i].channels)
+        for (const auto& c : fixtures_[std::size_t(i)].channels)
             channels.append(QJsonObject{{"role", c.role}, {"idle", c.idle},
                                         {"audioSource", int(c.audioSource)}});
-        QJsonObject root{{"format","S0LE fixture profile"},{"version",1},{"name",fixtures_[i].name},{"channels",channels}};
+        QJsonObject root{{"format","S0LE fixture profile"},{"version",1},{"name",fixtures_[std::size_t(i)].name},{"channels",channels}};
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
             QMessageBox::warning(&dialog, "Perfil", "Não foi possível exportar o perfil.");
     });
     connect(remove, &QPushButton::clicked, &dialog, [&] {
-        int i = list->currentRow(); if (i < 0) return;
+        int i = fixtureIndexForCurrent(); if (i < 0) return;
         if (QMessageBox::question(&dialog, "Remover fixture", "Remover este aparelho do patch?") != QMessageBox::Yes) return;
-        QString key = fixtures_[i].id;
+        QString key = fixtures_[std::size_t(i)].id;
         fixtures_.erase(fixtures_.begin()+i);
         for (auto& s : scenes_) { s.colors.remove(key); s.values.remove(key); }
         colors_.remove(key); rawOverrides_.remove(key); faderLevels_.remove(key);
@@ -1083,7 +1109,7 @@ void ShowWorkspace::fixtures() {
     auto* probe = new QPushButton("Sonda manual / identificar canais"); layout->addWidget(probe);
     auto* copy = new QPushButton("Copiar funções de outro perfil"); layout->addWidget(copy);
     connect(copy, &QPushButton::clicked, &dialog, [&] {
-        int target = list->currentRow(); if (target < 0) return;
+        int target = fixtureIndexForCurrent(); if (target < 0) return;
         QStringList choices; std::vector<int> indices;
         for (int i = 0; i < int(fixtures_.size()); ++i) {
             if (i == target || fixtures_[i].channels.size() != fixtures_[target].channels.size()) continue;
@@ -1103,8 +1129,10 @@ void ShowWorkspace::fixtures() {
         fitDialogToScreen(p, QSize(410, 340));
         body->addWidget(new QLabel("Observe o aparelho e registre a função de cada canal."));
         auto* fixture = new QComboBox;
-        for (const auto& f : fixtures_) fixture->addItem(f.name);
-        fixture->setCurrentIndex(qMax(0, list->currentRow())); body->addWidget(fixture);
+        for (const auto& f : fixtures_) fixture->addItem(f.name, f.id);
+        const int selectedFixture = fixture->findData(list->currentItem()
+            ? list->currentItem()->data(Qt::UserRole) : QVariant{});
+        fixture->setCurrentIndex(qMax(0, selectedFixture)); body->addWidget(fixture);
         auto* channel = new QSpinBox; channel->setRange(1, 512); channel->setValue(1);
         channel->setPrefix("Canal relativo "); body->addWidget(channel);
         auto* value = new QSpinBox; value->setRange(0,255); value->setValue(32);
@@ -1155,6 +1183,7 @@ void ShowWorkspace::scenes() {
     auto* name = new QLineEdit; name->setPlaceholderText("Nome da cena"); layout->addWidget(name);
     auto* table = new QTableWidget(int(fixtures_.size()), 2);
     table->setHorizontalHeaderLabels({"Fixture", "Cor"});
+    table->setAlternatingRowColors(true);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); layout->addWidget(table);
     QMap<QString, QColor> draft = colors_;
     auto draftValues = rawOverrides_;
@@ -1306,6 +1335,7 @@ void ShowWorkspace::timeline() {
 
     auto* table = new QTableWidget(0, 4);
     table->setHorizontalHeaderLabels({"Tempo", "Cue", "Cena", "Duração"});
+    table->setAlternatingRowColors(true);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     layout->addWidget(table, 1);
@@ -1648,8 +1678,8 @@ void ShowWorkspace::guide() {
     <li><b>Cadastre o aparelho</b>: Espetáculo → Fixtures e patch → Adicionar (ou use a planta:
         Propriedades → + Adicionar). Informe <b>nome/modelo</b>, <b>endereço inicial DMX</b> e
         <b>quantidade de canais</b> do modo do aparelho (confira no manual ou no display dele).</li>
-    <li><b>Identifique os canais</b>: abra o painel <b>Sonda</b> (botão "Sonda" no topo ou
-        Painéis → Sonda). Escolha o aparelho do projeto — endereço e canais vêm
+    <li><b>Identifique os canais</b>: abra a <b>Sonda</b> pelo botão no topo ou em
+        <b>Painéis ▾ → Sonda</b>. Escolha o aparelho do projeto — endereço e canais vêm
         automaticamente — ou "— Manual —" para digitar endereço/canais de um aparelho
         ainda não cadastrado. Ajuste o valor, clique num canal (C1, C2...) para isolá-lo,
         "Todos os canais" para o conjunto, ou inicie a <b>sequência automática</b>
@@ -1711,55 +1741,42 @@ void ShowWorkspace::guide() {
         (250–2000 Hz) e agudos (2000–12000 Hz). Servem para conferir se o áudio certo
         está chegando.</li>
     </ul>
-    <p>Os efeitos de áudio (próxima seção) usam esses três medidores para pintar os fixtures.</p>
+    <p>Os efeitos de áudio usam esses três medidores para controlar a aparência dos fixtures
+    quando <b>Seguir áudio</b> está ligado.</p>
 
-    <h2>6. Efeitos reativos — janela e biblioteca</h2>
-    <p>A janela <b>Efeitos Reativos</b> (Espetáculo → Efeitos reativos…, ou Painéis →
-    Efeitos) é o centro de comando da luz reativa: você marca até <b>5 efeitos</b>
-    na biblioteca, ajusta os parâmetros, vê o preview ao vivo com o áudio atual e
-    aplica aos fixtures escolhidos. Tudo fica salvo no projeto.</p>
-    <p><b>Aba Cores:</b> define como as camadas se combinam — Aditivo (somam),
-    Substitutivo (a última prevalece) ou Máximo (maior valor por canal) — além do
-    fator de intensidade (0–100%) e de uma tonalidade aplicada sobre o resultado.</p>
-    <p><b>Os 14 efeitos</b> (todos reagem a LOW/MID/HI; nomes iguais aos do combo
-    "Efeito de áudio" em Propriedades):</p>
-    <ul>
-    <li><b>Bandas</b> — o clássico: graves→vermelho, médios→azul, agudos→violeta.
-        Parâmetros: ganho por banda. Ideal para shows com vocais e bateria.</li>
-    <li><b>Pulso</b> — brilho geral pulsando com a energia total. Parâmetros: ganho,
-        sensibilidade, decaimento. Bom para baladas.</li>
-    <li><b>Batida</b> — flashes vermelhos nos graves. Parâmetros: sensibilidade e
-        ganho. Efeito de "batida" literal em música eletrônica.</li>
-    <li><b>Arco-íris</b> — matizes em ciclo contínuo com brilho em médios+agudos.
-        Parâmetros: velocidade, saturação, sentido.</li>
-    <li><b>Perseguição</b> — os aparelhos acendem em sequência (onda no palco).
-        Parâmetros: velocidade e ganho.</li>
-    <li><b>Degradê</b> — gradiente espacial vermelho→azul claro entre os fixtures
-        que usam o efeito. Parâmetros: ganho, velocidade, sensibilidade.</li>
-    <li><b>Grave agudo</b> — só graves (LOW), ~3× mais sensível que a Batida,
-        cor âmbar. Parâmetros: ganho grave e sensibilidade.</li>
-    <li><b>Respiração</b> — fade lento sincronizado com o nível do áudio.
-        Parâmetros: velocidade, profundidade, ganho.</li>
-    <li><b>Gradiente</b> — transição suave entre duas cores no tempo.
-        Parâmetros: velocidade, modo (linear/senoidal), Cor A e Cor B.</li>
-    <li><b>Strobe rítmico</b> — flash nos graves detectados, cor opcional.
-        Parâmetros: sensibilidade, ganho e cor do flash.</li>
-    <li><b>Aurora</b> — matizes suaves e lentos, baixa saturação.
-        Parâmetros: velocidade e ganho.</li>
-    <li><b>Fogo</b> — chama orgânica com ruído guiada pelo áudio.
-        Parâmetros: velocidade e ganho.</li>
-    <li><b>Plasma</b> — padrão orgânico multioctave em movimento.
-        Parâmetros: velocidade e ganho.</li>
-    <li><b>Equalizador</b> — LOW→Vermelho, MID→Verde, HIGH→Azul direto.
-        Parâmetros: ganho por banda.</li>
-    </ul>
-    <p><b>Exemplo prático:</b> show de rock — Bandas nos PARs de fundo + Batida nos
-    principais. Balada — Pulso + Respiração. Eletrônico — Strobe rítmico + Perseguição.
-    Cada fixture pode ter até 5 camadas combinadas (Aditivo é o padrão).</p>
-    <p>Dica: a janela lembra os presets salvos ("Salvar como Padrão") para reaplicar
-    combinações inteiras em um clique.</p>
+    <h2>6. Controlador MIDI — MIDI Learn</h2>
+    <p>Abra Configurações → Entrada de áudio… e role até o grupo <b>Controlador MIDI</b>.
+    O Windows enumera entradas MIDI; selecione <b>APC Key 25</b> (ou outra entrada), marque
+    <b>Ativar entrada MIDI</b>, escolha um parâmetro e clique em <b>Aprender controle</b>.
+    Mova o fader/knob ou pressione o controle que deseja aprender. O status confirma a
+    associação; a partir daí esse controle ajusta o parâmetro selecionado.</p>
+    <p>Os parâmetros disponíveis são intensidade mestre, ganho geral, ganho LOW/MID/HI,
+    suavização e limiar de strobe. São aceitas mensagens Control Change e Note On/Off;
+    ao aprender uma tecla/pad, Note On ajusta o valor e Note Off o retorna a zero. Os
+    mapeamentos são salvos nas preferências globais deste Windows, não no projeto.
+    Para mudar um mapeamento, aprenda novamente o controle. Desmarque <b>Ativar entrada
+    MIDI</b> para fechar a entrada.</p>
+    <p><b>Limites atuais:</b> o APC Key 25 funciona como entrada MIDI genérica; não existe
+    perfil automático, mapeamento de pads para cenas, saída/feedback MIDI ou integração
+    especial com APC Key 40. A detecção na lista só confirma que o Windows enumera o
+    dispositivo. Confirme a entrada física movendo controles com Learn ativo; não foi
+    validada nesta etapa.</p>
 
-    <h2>7. Cenas — o que são e como usar</h2>
+    <h2>7. Efeitos de áudio — seleção por fixture</h2>
+    <p>Selecione um aparelho na planta e, no painel <b>Propriedades</b>, escolha
+    <b>Efeito de áudio</b> e pressione <b>Aplicar propriedades</b>. Cada aparelho pode
+    usar seu próprio efeito; a reação depende da captura LOW/MID/HI e de
+    <b>Seguir áudio</b> estar ligado. A lista disponível é: Bandas, Pulso, Batida,
+    Arco-íris, Perseguição, Degradê, Grave agudo, Respiração, Gradiente, Strobe rítmico,
+    Aurora, Fogo, Plasma e Equalizador.</p>
+    <p>A tabela de canais do inspector e o editor de perfis também permitem definir a
+    origem de reação de cada canal (efeito do fixture, LOW, MID, HI ou mix). Isso é
+    independente da escolha do efeito do fixture.</p>
+    <p><b>Limite atual:</b> a interface oferece a seleção do efeito por fixture e a reação
+    por canal, mas não expõe o editor de camadas, parâmetros, preview ou presets da janela
+    avançada de efeitos. Não conte com ajuste desses recursos pela interface nesta versão.</p>
+
+    <h2>8. Cenas — o que são e como usar</h2>
     <p>Uma cena é um "cue" salvo: a cor de cada aparelho + valores DMX diretos opcionais.
     Menu Espetáculo → Cenas:</p>
     <ul>
@@ -1772,7 +1789,7 @@ void ShowWorkspace::guide() {
     <p>Use cenas para momentos do show que não dependem de áudio (abertura, blackout
     cênico, cor fixa de um número).</p>
 
-    <h2>8. Saída USB DMX — SL3000 e interfaces genéricas</h2>
+    <h2>9. Saída USB DMX — SL3000 e interfaces genéricas</h2>
     <p><b>O que é:</b> cabo USB → conversor DMX (FTDI/Open DMX) → luminárias.
     O app fala o protocolo "Open DMX" a 250 kbit/s — o mesmo da SL3000.</p>
     <p><b>Como reconhecer a interface:</b></p>
@@ -1789,7 +1806,7 @@ void ShowWorkspace::guide() {
     fabricante. Se a interface não responder, confirme o modo break/mark do modelo
     antes de confiar na saída.</p>
 
-    <h2>9. Saída Art-Net — Lumikit e rede</h2>
+    <h2>10. Saída Art-Net — Lumikit e rede</h2>
     <p><b>O que é:</b> o app envia pacotes UDP "Art-Net" pela rede Ethernet para a
     interface (ex.: Lumikit PRO 2 RDM em 192.168.0.30:6454), que converte em DMX.
     Equivalente ao USB, mas por cabo de rede.</p>
@@ -1808,14 +1825,14 @@ void ShowWorkspace::guide() {
     use para isolar problemas sem depender de projeto/cor/áudio.</p>
     <p>Universo Art-Net = 512 canais DMX. Endereços 1–512 do patch = universo 0.</p>
 
-    <h2>10. Faders — nível por aparelho</h2>
+    <h2>11. Faders — nível por aparelho</h2>
     <p>Painel Faders (botão no topo): um fader vertical por fixture, 0–100%.
     Serve para "baixar" um aparelho específico sem mexer nos outros — ex.: um PAR
     de fundo mais fraco que os principais. Funciona em todos os modos (cores,
     valores DMX, áudio) e fica salvo no projeto. Clique no nome do aparelho no
     fader para selecioná-lo na planta.</p>
 
-    <h2>11. Planta e Propriedades — edição visual</h2>
+    <h2>12. Planta e Propriedades — edição visual</h2>
     <ul>
     <li><b>Clicar</b> num aparelho seleciona; <b>arrastar</b> reposiciona na planta.</li>
     <li><b>Nome</b> — identificação livre.</li>
@@ -1833,7 +1850,7 @@ void ShowWorkspace::guide() {
         (adicionar/editar/duplicar/remover fixtures e canais).</li>
     </ul>
 
-    <h2>12. Checklist: por que nada acontece?</h2>
+    <h2>13. Checklist: por que nada acontece?</h2>
     <ol>
     <li>O status mostra <b>ARMADO</b>? (Se não, clique Armar.)</li>
     <li>A <b>intensidade</b> está acima de 0%?</li>
@@ -1845,14 +1862,14 @@ void ShowWorkspace::guide() {
     </ol>
     <p>Lembrete: autorização de saída e armamento <b>zeram a cada abertura</b> do app.</p>
 
-    <h2>13. Projeto — o que é salvo</h2>
+    <h2>14. Projeto — o que é salvo</h2>
     <p>Arquivo .s0le.json guarda: patch (fixtures, endereços, canais, funções),
     cenas, posições na planta, efeitos de áudio por fixture, cores/valores atuais
     (liveColors/liveValues) e níveis dos faders (liveLevels). Ao abrir um projeto,
     o estado visual volta como foi salvo — mas saída e armamento continuam
     desativados por segurança.</p>
 
-    <h2>14. Timeline e reprodução WAV</h2>
+    <h2>15. Timeline e reprodução WAV</h2>
     <p>Abra Espetáculo → Timeline / Cues, escolha um WAV PCM ou float mono/estéreo
     compatível e pressione Play. A waveform mostra beats estimados pelo BPM configurado
     (ciano), timestamps dos cues (magenta, arrastáveis quando parado) e o cursor de
@@ -1864,9 +1881,9 @@ void ShowWorkspace::guide() {
     iniciar, confira o endpoint padrão do Windows e o formato do WAV; o status mostra
     o HRESULT ou a causa comunicada. Isso não arma a saída DMX.</p>
 
-    <h2>15. Limitações conhecidas</h2>
+    <h2>16. Limitações conhecidas</h2>
     <ul>
-    <li>RDM, MIDI e OSC <b>não estão implementados</b> (o rodapé não os mostra).</li>
+    <li>RDM e OSC não estão implementados. MIDI oferece apenas entrada genérica e Learn dos parâmetros listados na seção 6; não há cenas/pads, feedback de saída nem suporte avançado a perfis.</li>
     <li>A prévia da planta é esquemática — não é fotometria nem render 3D.</li>
     <li>O PAR 4 (d049) responde com os canais 1–6 em 255 e canal 7 em 0 gerando
         vermelho estável; o canal 7 provoca estrobo/programa. O mapa individual

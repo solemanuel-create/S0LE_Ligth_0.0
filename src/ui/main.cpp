@@ -2,6 +2,7 @@
 #include "usb-devices.hpp"
 #include "sole/artnet.hpp"
 #include "wasapi-capture.hpp"
+#include "midi-input.hpp"
 #include "sole/fixture-plan.hpp"
 #include "show-workspace.hpp"
 #include "composition-view.hpp"
@@ -26,9 +27,12 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QApplication>
+#include <QIcon>
+#include <QPixmap>
 #include <QMainWindow>
 #include <QWidget>
 #include <QLabel>
+#include <QGroupBox>
 #include <QFileInfo>
 #include <QPushButton>
 #include <QSlider>
@@ -36,6 +40,7 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QPainter>
+#include <QPainterPath>
 #include <QMouseEvent>
 #include <QColorDialog>
 #include <QLineEdit>
@@ -67,6 +72,25 @@ protected:
         p.setBrush(QColor(7, 13, 20, 238));
         p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 10, 10);
     }
+};
+
+class ClickableLabel : public QLabel {
+public:
+    using QLabel::QLabel;
+    std::function<void()> onClick;
+protected:
+    void mousePressEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && onClick) onClick();
+        else QLabel::mousePressEvent(event);
+    }
+};
+
+struct MidiLearnMapping {
+    QString deviceName;
+    int messageType = 0;
+    int channel = 0;
+    int control = 0;
+    QString target;
 };
 
 class DragHeader : public QWidget {
@@ -183,6 +207,45 @@ static qreal uiScaleFactor() {
 }
 static int uiSize(int v) { return qRound(v * uiScaleFactor()); }
 
+static QIcon createApplicationIcon() {
+    QIcon icon;
+    for (const int size : {16, 24, 32, 48, 64, 128, 256}) {
+        QPixmap pixmap(size, size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.scale(size / 64.0, size / 64.0);
+        painter.setPen(QPen(QColor("#00e5ff"), 2.0));
+        painter.setBrush(QColor("#05080d"));
+        painter.drawRoundedRect(QRectF(3, 3, 58, 58), 12, 12);
+
+        QPainterPath cyanBeam;
+        cyanBeam.moveTo(25, 21); cyanBeam.lineTo(13, 49);
+        cyanBeam.lineTo(32, 49); cyanBeam.lineTo(32, 21); cyanBeam.closeSubpath();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 229, 255, 75));
+        painter.drawPath(cyanBeam);
+
+        QPainterPath magentaBeam;
+        magentaBeam.moveTo(39, 21); magentaBeam.lineTo(51, 49);
+        magentaBeam.lineTo(32, 49); magentaBeam.lineTo(32, 21); magentaBeam.closeSubpath();
+        painter.setBrush(QColor(255, 46, 166, 70));
+        painter.drawPath(magentaBeam);
+
+        painter.setPen(QPen(QColor("#00e5ff"), 2.4));
+        painter.setBrush(QColor("#101722"));
+        painter.drawEllipse(QPointF(32, 18), 6, 6);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor("#ffffff"));
+        painter.drawEllipse(QPointF(32, 18), 2.2, 2.2);
+        painter.setPen(QPen(QColor("#00e5ff"), 2.0));
+        painter.drawLine(QPointF(12, 51), QPointF(52, 51));
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
+
 static QLabel* label(const QString& text, const char* style) {
     auto* result = new QLabel(text);
     result->setObjectName(style);
@@ -229,19 +292,17 @@ int main(int argc, char** argv) {
     baseFont.setPointSizeF(10.0 * screenScale);
     app.setFont(baseFont);
     
-    // Logo do aplicativo: definido a partir do arquivo de logo do projeto
-    // Define o ícone da janela (barra de tarefas) e carrega o pixmap para display UI
-    QIcon appIcon("C:/Users/FELIPE/Pictures/Logo-S0le.png");
+    const QIcon appIcon = createApplicationIcon();
     app.setWindowIcon(appIcon);
-    
-    // Pixmap do logo para display na UI - tamanho proporcional com escala adaptativa
-    const QPixmap logoPixmap("C:/Users/FELIPE/Pictures/Logo-S0le.png");
+
+    const QPixmap logoPixmap = appIcon.pixmap(256, 256);
     const qreal logoScale = qMin(uiScaleFactor() * 0.15, 1.5); // 15% da altura da tela, max 1.5x
     const QSize logoSize = QSize(qMax(64, qRound(256 * logoScale)), qMax(64, qRound(256 * logoScale)));
     
     sole::LightingState state;
     AudioCapture audio;
     WorkspaceWindow window;
+    window.setWindowIcon(appIcon);
     window.setWindowTitle("Ligth_S0Le.0.1");
     const QRect primaryArea = QGuiApplication::primaryScreen()
         ? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1380, 820);
@@ -258,17 +319,17 @@ int main(int argc, char** argv) {
     top->setContentsMargins(0, 0, 0, 0);
     
     // Logo do aplicativo - canto superior direito, elegante e não invasivo
-    auto* logoLabel = new QLabel;
+    auto* logoLabel = new ClickableLabel;
     logoLabel->setPixmap(logoPixmap.scaled(logoSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     logoLabel->setToolTip("S0LE Ligth 0.1 - Aplicativo de Iluminação Profissional");
     logoLabel->setCursor(Qt::PointingHandCursor);
-    QObject::connect(logoLabel, &QLabel::clicked, &window, [&] {
+    logoLabel->onClick = [&] {
         QMessageBox::about(&window, "Sobre o S0LE",
             "<h2>S0LE_Ligth 0.1</h2>"
             "<p>Aplicativo desktop de iluminação profissional</p>"
             "<p>Versão 0.1 - Desenvolvido para controle de iluminação DMX/Art-Net</p>"
             "<p>© 2026 Felipe - Todos os direitos reservados</p>");
-    });
+    };
     // Empurrar os elementos restantes para a esquerda, logo fica à direita
     top->addStretch();
     top->addWidget(logoLabel);
@@ -383,66 +444,36 @@ int main(int argc, char** argv) {
     auto* audioScale = new QComboBox; audioScale->addItems({"Linear", "Raiz quadrada"});
     auto* audioIntensity = new QComboBox; audioIntensity->addItems({"Calm", "Normal", "Intense"}); audioIntensity->setCurrentIndex(1);
 
-// --- NOVO: Suporte MIDI e Controladores ---
-auto* midiMappingGroup = new QGroupBox("Mapeamento MIDI");
+auto* midiMappingGroup = new QGroupBox("Controlador MIDI");
 auto* midiLayout = new QVBoxLayout(midiMappingGroup);
-
-// Checkbox para ativar/desativar mapeamento MIDI
-auto* midiEnabled = new QCheckBox("Ativar mapeamento MIDI");
-midiEnabled->setToolTip("Permite controlar parâmetros do app usando controladores MIDI\n"
-                        "AKAI APC key 25/40 são suportados automaticamente");
+auto* midiEnabled = new QCheckBox("Ativar entrada MIDI");
+midiEnabled->setToolTip("Recebe controles MIDI para mapear intensidade e parâmetros de áudio.");
 midiLayout->addWidget(midiEnabled);
-
-// Seletor de dispositivo MIDI
-auto* midiDeviceLabel = new QLabel("Dispositivo MIDI:");
-midiDeviceLabel->setAlignment(Qt::AlignRight);
-midiLayout->addWidget(midiDeviceLabel);
+midiLayout->addWidget(label("Dispositivo de entrada", "muted"));
 auto* midiDevice = new QComboBox;
 midiDevice->setMinimumWidth(uiSize(200));
 midiLayout->addWidget(midiDevice);
-
-// Botão para modo Learn
-auto* learnBtn = new QPushButton("Modo Learn");
-learnBtn->setToolTip("Clique e depois pressione um controle no seu MIDI device\n"
-                     "para atribuir esse controle a um parâmetro");
-learnBtn->setEnabled(false); // Desabilitado até ativar mapeamento MIDI
+midiLayout->addWidget(label("Parâmetro para MIDI Learn", "muted"));
+auto* midiTarget = new QComboBox;
+midiTarget->addItem("Intensidade mestre", "master");
+midiTarget->addItem("Ganho geral do áudio", "audioGain");
+midiTarget->addItem("Ganho LOW", "gainLow");
+midiTarget->addItem("Ganho MID", "gainMid");
+midiTarget->addItem("Ganho HI", "gainHigh");
+midiTarget->addItem("Suavização", "smoothing");
+midiTarget->addItem("Limiar de strobe", "strobeThreshold");
+midiLayout->addWidget(midiTarget);
+auto* learnBtn = new QPushButton("Aprender controle");
+learnBtn->setToolTip("Selecione um parâmetro, clique aqui e mova um fader/knob ou pressione um pad.");
+learnBtn->setEnabled(false);
 midiLayout->addWidget(learnBtn);
-
-// Status do mapeamento
-auto* midiStatus = new label("Nenhum controle MIDI atribuído", "muted");
+auto* akaiStatus = label("Controlador Akai não detectado", "muted");
+akaiStatus->setWordWrap(true);
+midiLayout->addWidget(akaiStatus);
+auto* midiStatus = label("Entrada MIDI desativada.", "muted");
 midiStatus->setWordWrap(true);
 midiLayout->addWidget(midiStatus);
-
 audioLayout->addWidget(midiMappingGroup);
-
-// --- NOVO: Perfis Akai APC key ---
-auto* akaiGroup = new QGroupBox("Controladores Akai");
-auto* akaiLayout = new QVBoxLayout(akaiGroup);
-
-// Informação sobre APC key 25
-auto* ac25Info = new QLabel("AKAI APC key 25:\n"
-                            "8 faders assignáveis + 8 knobs + 16 pads RGB\n"
-                            "Mapeamento automático quando detectado");
-ac25Info->setTextInteractionFlags(Qt::TextSelectableByMouse);
-ac25Info->setStyleSheet("QLabel { color: #88aaff; font-size: 10pt; }");
-akaiLayout->addWidget(ac25Info);
-
-// Informação sobre APC key 40
-auto* ac40Info = new QLabel("AKAI APC key 40:\n"
-                            "8 faders assignáveis + 8 knobs + 16 pads RGB + display integrado\n"
-                            "Mapeamento avançado com display feedback");
-ac40Info->setTextInteractionFlags(Qt::TextSelectableByMouse);
-ac40Info->setStyleSheet("QLabel { color: #88aaff; font-size: 10pt; }");
-akaiLayout->addWidget(ac40Info);
-
-// Status de detecção
-auto* akaiStatus = new label("Nenhum Akai detectado automaticamente", "muted");
-akaiStatus->setWordWrap(true);
-akaiLayout->addWidget(akaiStatus);
-
-audioLayout->addWidget(akaiGroup);
-
-// --- FIM NOVO ---
 
 auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         audioLayout->addWidget(label(title, "muted")); audioLayout->addWidget(slider); return slider;
@@ -519,144 +550,138 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         return config;
     };
 
-    // --- NOVO: Suporte MIDI e Akai APC key ---
-    std::vector<MIDIDeviceInfo> midiDevices;
-    bool akaiAPC25Detected = false;
-    bool akaiAPC40Detected = false;
-
-    // Função para enumerar dispositivos MIDI
-    auto enumerateMIDIDevices = [&] {
-        midiDevices.clear();
-        akaiAPC25Detected = false;
-        akaiAPC40Detected = false;
-
-        // Windows: usar winmm para enumerar MIDI inputs
-        // Para simplificar, usar QMidiOut/QtMideIn se disponível, ou enumerate simples
-        // Aqui implementamos uma enumeração básica
-
-        // Verificar dispositivos AKAI APC
-        // Em um cenário real, usaria a biblioteca RtMidi ou similar
-        // Para este projeto, simulamos a detecção baseada em nomes conhecidos
-
-        // Device names known for Akai APC:
-        // "Akai APC key 25", "Akai APC key 25 midi", etc.
-        // "Akai APC key 40", "Akai APC key 40 midi", etc.
-
-        // Simulação: adicionar dispositivos padrão + verificar Akai
-        // Em produção, substituir por enumeração REAL via RtMidi ou WinMM
-
-        // Adicionar dispositivo MIDI genérico primeiro
-        midiDevices.push_back({"Microsoft MIDI Mapper", "microsoft"});
-        
-        // Verificar Akai APC key 25 (patterns de nome conhecidos)
-        QStringList akai25Names = {"Akai APC key 25", "Akai APC25", " APC key 25 "};
-        // Verificar Akai APC key 40:
-        QStringList akai40Names = {"Akai APC key 40", "Akai APC40", " APC key 40 "};
-
-        // Como não temos acesso direto ao hardware neste ambiente,
-        // vamos adicionar lógica que CHECK se os dispositivos existem
-        // e marcar os flags. O usuário configuraria manualmente se seus dispositivos aparecem.
-
-        // Para este código, adicionamos entradas genéricas e os flags podem ser
-        // definidos pelo usuário nas configurações se seus dispositivos aparecerem.
-        // A estrutura está pronta para quando o Qt MIDI for disponível.
-
-        // Marcar que a estrutura está pronta para detecção futura:
-        // (Em ambiente de execução real, isso seria populado pelo sistema)
-        midiStatus->setText("Sistema MIDI pronto -Configure dispositivos na sessão");
-    };
-
-    refreshInputs();
-
-    // --- LÓGICA DO MODO DE APRENDER ---
+    MidiInput midiInput;
+    std::vector<MidiLearnMapping> midiMappings;
     bool midiLearnMode = false;
-    int midiLearnTarget = -1; // qual parâmetro está sendo aprendido
+    QString midiOpenDevice;
 
-    // Conectar checkbox de ativar MIDI
-    connect(midiEnabled, &QCheckBox::toggled, [&](bool checked) {
-        midiDevice->setEnabled(checked);
-        learnBtn->setEnabled(checked);
-        if (!checked) {
-            midiLearnMode = false;
-            midiStatus->setText("Mapeamento MIDI desativado");
-            learnBtn->setText("Modo Learn");
-            learnBtn->setEnabled(false);
+    auto enumerateMIDIDevices = [&] {
+        const QString previous = audioSettings.value("midi/device").toString();
+        midiDevice->clear();
+        const UINT count = midiInGetNumDevs();
+        bool apc25 = false;
+        for (UINT deviceId = 0; deviceId < count; ++deviceId) {
+            MIDIINCAPSW caps{};
+            if (midiInGetDevCapsW(deviceId, &caps, sizeof(caps)) != MMSYSERR_NOERROR) continue;
+            const QString name = QString::fromWCharArray(caps.szPname);
+            midiDevice->addItem(name, uint(deviceId));
+            apc25 = apc25 || name.contains("APC Key 25", Qt::CaseInsensitive)
+                           || name.contains("APC25", Qt::CaseInsensitive);
         }
-    });
+        const int oldIndex = midiDevice->findText(previous, Qt::MatchFixedString);
+        if (oldIndex >= 0) midiDevice->setCurrentIndex(oldIndex);
+        akaiStatus->setText(apc25 ? "Akai APC Key 25 detectado pelo Windows."
+                                  : "Nenhum APC Key 25 detectado. Entradas MIDI listadas pelo Windows podem ser usadas.");
+        if (count == 0) midiStatus->setText("Windows não reportou entradas MIDI.");
+    };
+    enumerateMIDIDevices();
 
-    // Conectar botão Learn
-    connect(learnBtn, &QPushButton::clicked, [&] {
-        if (!midiLearnMode) {
-            midiLearnMode = true;
-            learnBtn->setText("Pressione controle MIDI...");
-            midiStatus->setText("Aguardando entrada MIDI...");
-            midiLearnTarget = -1; // resetar target
-        } else {
-            midiLearnMode = false;
-            learnBtn->setText("Modo Learn");
-            midiStatus->setText("Aprender concluído - controle mapeado");
-            if (midiLearnTarget >= 0) {
-                // Aqui seria salvo o mapeamento
-                midiStatus->setText(QString("Controle MIDI atribuído ao parâmetro %1").arg(midiLearnTarget));
+    auto loadMidiMappings = [&] {
+        for (const auto& entry : audioSettings.value("midi/mappings").toList()) {
+            const QVariantMap map = entry.toMap();
+            MidiLearnMapping item{map.value("device").toString(), map.value("type").toInt(),
+                                  map.value("channel").toInt(), map.value("control").toInt(),
+                                  map.value("target").toString()};
+            if (!item.deviceName.isEmpty() && !item.target.isEmpty()) midiMappings.push_back(item);
+        }
+    };
+    auto saveMidiMappings = [&] {
+        QVariantList saved;
+        for (const auto& item : midiMappings) {
+            QVariantMap map;
+            map.insert("device", item.deviceName); map.insert("type", item.messageType);
+            map.insert("channel", item.channel); map.insert("control", item.control);
+            map.insert("target", item.target); saved.push_back(map);
+        }
+        audioSettings.setValue("midi/mappings", saved);
+        audioSettings.sync();
+        return audioSettings.status() == QSettings::NoError;
+    };
+    loadMidiMappings();
+    auto applyMidiTarget = [&](const QString& target, int value) {
+        const auto scale = [value](int minimum, int maximum) {
+            return minimum + (value * (maximum - minimum) + 63) / 127;
+        };
+        if (target == "master") slider->setValue(scale(0, 100));
+        else if (target == "audioGain") audioGain->setValue(scale(50, 400));
+        else if (target == "gainLow") audioGainLow->setValue(scale(50, 800));
+        else if (target == "gainMid") audioGainMid->setValue(scale(50, 800));
+        else if (target == "gainHigh") audioGainHigh->setValue(scale(50, 800));
+        else if (target == "smoothing") audioSmoothing->setValue(scale(0, 100));
+        else if (target == "strobeThreshold") audioStrobe->setValue(scale(0, 100));
+    };
+    auto* midiPollTimer = new QTimer(&window);
+    QObject::connect(midiPollTimer, &QTimer::timeout, &window, [&] {
+        for (const DWORD packed : midiInput.takeMessages()) {
+            const int statusByte = int(packed & 0xff);
+            const int messageType = statusByte & 0xf0;
+            const int channel = statusByte & 0x0f;
+            const int control = int((packed >> 8) & 0x7f);
+            const int rawValue = int((packed >> 16) & 0x7f);
+            if (messageType != 0xb0 && messageType != 0x90 && messageType != 0x80) continue;
+            const int value = messageType == 0x80 || (messageType == 0x90 && rawValue == 0) ? 0 : rawValue;
+            if (midiLearnMode) {
+                MidiLearnMapping item{midiOpenDevice, messageType, channel, control,
+                                      midiTarget->currentData().toString()};
+                midiMappings.erase(std::remove_if(midiMappings.begin(), midiMappings.end(), [&](const auto& old) {
+                    const bool notePair = (old.messageType == 0x80 || old.messageType == 0x90)
+                        && (item.messageType == 0x80 || item.messageType == 0x90);
+                    return old.deviceName == item.deviceName && (old.messageType == item.messageType || notePair)
+                        && old.channel == item.channel && old.control == item.control;
+                }), midiMappings.end());
+                midiMappings.push_back(item);
+                const bool saved = saveMidiMappings();
+                midiLearnMode = false;
+                learnBtn->setText("Aprender controle");
+                midiStatus->setText(saved
+                    ? QString("Controle MIDI %1 associado a %2.").arg(control).arg(midiTarget->currentText())
+                    : "Controle associado nesta sessão, mas não foi possível salvar as preferências.");
+                applyMidiTarget(item.target, value);
+                continue;
+            }
+            for (const auto& item : midiMappings) {
+                const bool notePair = (item.messageType == 0x80 || item.messageType == 0x90)
+                    && (messageType == 0x80 || messageType == 0x90);
+                if (item.deviceName == midiOpenDevice
+                    && (item.messageType == messageType || notePair)
+                    && item.channel == channel && item.control == control) {
+                    applyMidiTarget(item.target, value);
+                    break;
+                }
             }
         }
     });
-
-    // Atualizar status do Akai
-    auto atualizarStatusAkai = [&] {
-        QString status;
-        if (akaiAPC25Detected) {
-            status += "✓ AKAI APC key 25 detectado\n";
-            // Aqui seria carregado o perfil automático
-        } else {
-            status += "✗ AKAI APC key 25 não detectado\n";
+    midiPollTimer->start(10);
+    QObject::connect(midiEnabled, &QCheckBox::toggled, &window, [&](bool enabled) {
+        if (!enabled) {
+            midiInput.close(); midiOpenDevice.clear(); midiLearnMode = false;
+            midiDevice->setEnabled(true); learnBtn->setText("Aprender controle");
+            learnBtn->setEnabled(false); midiStatus->setText("Entrada MIDI desativada.");
+            return;
         }
-        if (akaiAPC40Detected) {
-            status += "✓ AKAI APC key 40 detectado\n";
-        } else {
-            status += "✗ AKAI APC key 40 não detectado\n";
+        if (midiDevice->currentIndex() < 0) {
+            QSignalBlocker blocker(midiEnabled); midiEnabled->setChecked(false);
+            midiStatus->setText("Selecione uma entrada MIDI detectada antes de ativar.");
+            return;
         }
-        if (status.isEmpty()) status = "Nenhum Akai detectado automaticamente";
-        akaiStatus->setText(status);
-    };
-
-    // Função para atribuir controle MIDI a um parâmetro
-    auto atribuirControleMIDI = [&](int deviceId, int controlId, int value) {
-        QString descricao;
-        if (akaiAPC25Detected) {
-            // APC key 25 tem 8 faders, 8 knobs, 16 pads
-            // Mapear baseado no tipo de controle
-            switch (controlId) {
-                case 0..7: // faders 1-8
-                    descricao = QString("Fader %1 (LOW/MID/HI)").arg(controlId + 1);
-                    break;
-                case 8..15: // knobs 1-8
-                    descricao = QString("Knob %1 (Efeito/Intensidade)").arg(controlId - 7);
-                    break;
-                case 16..31: // pads 1-16
-                    descricao = QString("Pad %1 (Cue/Trigger)").arg(controlId - 15);
-                    break;
-                default:
-                    descricao = QString("Controle MIDI %1").arg(controlId);
-            }
-        } else if (akaiAPC40Detected) {
-            // APC key 40 tem mais capacidades com display
-            descricao = QString("AKAI APC40 - Controle %1").arg(controlId);
-        } else {
-            descricao = QString("MIDI Device %1, Controle %2").arg(deviceId).arg(controlId);
+        std::wstring error;
+        if (!midiInput.open(midiDevice->currentData().toUInt(), error)) {
+            QSignalBlocker blocker(midiEnabled); midiEnabled->setChecked(false);
+            midiStatus->setText(QString::fromStdWString(error));
+            return;
         }
-        midiStatus->setText(QString("MIDI atribuído: %1").arg(descricao));
-    };
-
-    // Connect signals/slots for MIDI input (simulação - em ambiente real seria conectado ao driver MIDI)
-    // Por enquanto, conectamos o status update ao toggling do enabled
-
-    // Atualizar status inicial
-    atualizarStatusAkai();
-    midiStatus->setText("Mapeamento MIDI pronto - Ative para configurar controles");
-
-    // --- FIM NOVO MIDI ---
-    
+        midiOpenDevice = midiDevice->currentText(); midiDevice->setEnabled(false);
+        audioSettings.setValue("midi/device", midiOpenDevice);
+        learnBtn->setEnabled(true);
+        midiStatus->setText("Entrada aberta. MIDI Learn aceita CC e Note On/Off.");
+    });
+    QObject::connect(learnBtn, &QPushButton::clicked, &window, [&] {
+        midiLearnMode = !midiLearnMode;
+        learnBtn->setText(midiLearnMode ? "Cancelar aprendizado" : "Aprender controle");
+        midiStatus->setText(midiLearnMode
+            ? "Mova o controle físico que deseja atribuir ao parâmetro selecionado."
+            : "Aprendizado cancelado.");
+    });
     auto refreshInputs = [&] {
         auto old = audioDevice->currentData().toString();
         endpoints = audioInputs();
@@ -873,15 +898,19 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
     auto* fileMenu = window.menuBar()->addMenu("Arquivo");
     auto* newAction = fileMenu->addAction("Novo");
     newAction->setShortcut(QKeySequence::New);
+    newAction->setToolTip("Cria um projeto novo.");
     QObject::connect(newAction, &QAction::triggered, &window, [&] { workspace.newProject(); syncProjectAudioConfig(); inspector->refresh(); faderStrip->refresh(); });
     auto* openAction = fileMenu->addAction("Abrir…");
     openAction->setShortcut(QKeySequence::Open);
+    openAction->setToolTip("Abre um projeto S0LE salvo em arquivo .s0le.json.");
     QObject::connect(openAction, &QAction::triggered, &window, [&] { workspace.openProject(); syncProjectAudioConfig(); inspector->refresh(); faderStrip->refresh(); });
     auto* saveAction = fileMenu->addAction("Salvar");
     saveAction->setShortcut(QKeySequence::Save);
+    saveAction->setToolTip("Salva as alterações do projeto atual.");
     QObject::connect(saveAction, &QAction::triggered, &window, [&] { workspace.saveProject(); });
     auto* saveAs = fileMenu->addAction("Salvar como…");
     saveAs->setShortcut(QKeySequence::SaveAs);
+    saveAs->setToolTip("Salva o projeto atual em outro arquivo .s0le.json.");
     QObject::connect(saveAs, &QAction::triggered, &window, [&] { workspace.saveProject(true); });
     auto* recentMenu = fileMenu->addMenu("Projetos recentes");
     std::function<void()> rebuildRecentMenu;
@@ -899,13 +928,12 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
                     recent.removeAll(path);
                     settings.setValue("projects/recent", recent);
                     rebuildRecentMenu();
+                    QMessageBox::warning(&window, "Projeto recente indisponível",
+                                         "O arquivo não foi encontrado e será removido da lista:\n" + path);
                     return;
                 }
                 workspace.openProject(path);
                 syncProjectAudioConfig();
-                inspector->refresh();
-                faderStrip->refresh();
-                rebuildRecentMenu();
                 inspector->refresh();
                 faderStrip->refresh();
                 rebuildRecentMenu();
@@ -918,24 +946,37 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
     fileMenu->addSeparator();
     QObject::connect(fileMenu->addAction("Sair"), &QAction::triggered, &window, [&] { window.close(); });
     auto* configMenu = window.menuBar()->addMenu("Configurações");
-    QObject::connect(configMenu->addAction("Entrada de áudio…"), &QAction::triggered, &window,
+    auto* audioConfigAction = configMenu->addAction("Entrada de áudio…");
+    audioConfigAction->setToolTip("Escolhe a entrada e ajusta a captura de áudio e o MIDI Learn.");
+    QObject::connect(audioConfigAction, &QAction::triggered, &window,
                      [&] { place(audioPanel, menuButton); });
-    QObject::connect(configMenu->addAction("Saída DMX USB…"), &QAction::triggered, &window,
+    auto* usbOutputAction = configMenu->addAction("Saída DMX USB…");
+    usbOutputAction->setToolTip("Configura a interface USB DMX; a transmissão exige ativação e armamento separados.");
+    QObject::connect(usbOutputAction, &QAction::triggered, &window,
                      [&] { workspace.output(); });
     auto* showMenu = window.menuBar()->addMenu("Espetáculo");
-    QObject::connect(showMenu->addAction("Fixtures e patch…"), &QAction::triggered, &window,
+    auto* fixturesAction = showMenu->addAction("Fixtures e patch…");
+    fixturesAction->setToolTip("Cadastra aparelhos e configura endereços e funções dos canais DMX.");
+    QObject::connect(fixturesAction, &QAction::triggered, &window,
                      [&] { workspace.fixtures(); inspector->refresh(); faderStrip->refresh(); });
-    QObject::connect(showMenu->addAction("Cenas…"), &QAction::triggered, &window,
+    auto* scenesAction = showMenu->addAction("Cenas…");
+    scenesAction->setToolTip("Cria, edita e executa cenas do espetáculo.");
+    QObject::connect(scenesAction, &QAction::triggered, &window,
                      [&] { workspace.scenes(); });
-    QObject::connect(showMenu->addAction("Timeline / Cues…"), &QAction::triggered, &window,
+    auto* timelineAction = showMenu->addAction("Timeline / Cues…");
+    timelineAction->setToolTip("Organiza cues por tempo e reproduz arquivos WAV compatíveis.");
+    QObject::connect(timelineAction, &QAction::triggered, &window,
                      [&] { workspace.timeline(); });
     followAudioAction = showMenu->addAction("Seguir áudio");
     followAudioAction->setCheckable(true);
     followAudioAction->setChecked(workspace.followsAudio());
     followAudioAction->setStatusTip("Ativa os efeitos e as reações de canal ligados à captura de áudio.");
+    followAudioAction->setToolTip("Ligado: efeitos e reações por canal acompanham o áudio. Desligado: mantém o controle manual/cenas.");
     QObject::connect(followAudioAction, &QAction::toggled, &window,
                      [&](bool enabled) { workspace.setAudioFollow(enabled); });
-    QObject::connect(showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…"), &QAction::triggered, &window, [&] {
+    auto* demoAction = showMenu->addAction("Preparar demonstração Yamaha / 5 PARs…");
+    demoAction->setToolTip("Carrega um exemplo de 5 PARs e tenta selecionar a entrada Yamaha; não ativa nem arma a saída DMX.");
+    QObject::connect(demoAction, &QAction::triggered, &window, [&] {
         if (!workspace.prepareDemo()) return;
         state.stop();
         slider->setValue(25);
@@ -958,10 +999,13 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
                           : "Perfil provisório preparado. Selecione a entrada Yamaha em Configurações de áudio. Valide os canais na sonda antes de ativar a saída USB e armar.");
     });
     auto* viewMenu = window.menuBar()->addMenu("Exibir");
-    viewMenu->addAction(inspector->toggleViewAction());
+    auto* inspectorAction = inspector->toggleViewAction();
+    inspectorAction->setToolTip("Mostra ou oculta o painel de propriedades e canais do fixture selecionado.");
+    viewMenu->addAction(inspectorAction);
     auto* helpMenu = window.menuBar()->addMenu("Ajuda");
     auto* helpAction = helpMenu->addAction("Guia de uso");
     helpAction->setShortcut(QKeySequence::HelpContents);
+    helpAction->setToolTip("Abre o guia de operação e diagnóstico. Atalho: F1.");
     QObject::connect(helpAction, &QAction::triggered, &window, [&] { workspace.guide(); });
     QObject::connect(audioStart, &QPushButton::clicked, &window, [&] {
         if (audio.running()) workspace.followAudio();
@@ -1006,7 +1050,9 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         if (artStatus->text() != text) artStatus->setText(text);
     };
     auto stopArt = [&] { if (sentArt) { sendArt(true); sentArt = false; } };
+    std::function<void()> stopProbeSequence;
     window.safeShutdown = [&] {
+        if (stopProbeSequence) stopProbeSequence();
         stopAudio();
         stopArt();
         enableArt->setChecked(false);
@@ -1153,6 +1199,7 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
     auto seqStop = [&] {
         seqTimer->stop(); seqIndex = -1; seqRefreshButtons();
     };
+    stopProbeSequence = seqStop;
     auto seqBuild = [&] {
         seqSteps.clear();
         auto [addr, count] = probeTargetInfo();
@@ -1257,7 +1304,6 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         seqStop(); workspace.setProbeFrame(sole::DmxFrame{});
         probeStatus->setText("Sonda ativa — todos os canais zerados. Aparelhos devem apagar.");
     });
-    QObject::connect(probePanel, &QWidget::destroyed, &window, seqStop);
     if (auto* closeBtn = probePanel->findChild<QPushButton*>("closeButton"))
         QObject::connect(closeBtn, &QPushButton::clicked, &window, [&] { seqStop(); workspace.clearProbe(); });
     QObject::connect(probeButton, &QPushButton::clicked, &window, [&] {
@@ -1282,7 +1328,9 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
     QObject::connect(artButton, &QPushButton::clicked, &window, [&] {
         if (artPanel->isVisible()) artPanel->hide(); else place(artPanel, artButton);
     });
-    QObject::connect(configMenu->addAction("Saída Art-Net…"), &QAction::triggered, &window,
+    auto* artOutputAction = configMenu->addAction("Saída Art-Net…");
+    artOutputAction->setToolTip("Configura e controla a saída Art-Net; habilitar a saída não arma o espetáculo.");
+    QObject::connect(artOutputAction, &QAction::triggered, &window,
                      [&] { place(artPanel, artButton); });
     auto* usbPanel = new GlassPanel(&window, flags);
     auto* usbLayout = floatingLayout(usbPanel, "Interfaces de iluminação");
@@ -1465,13 +1513,29 @@ auto addAudioSlider = [&](const QString& title, QSlider* slider) {
         QLabel#faderName:hover { color: #00e5ff; border-color: #1f6a80; }
         QLabel#faderName:pressed { background: #0f2432; }
         QLabel#faderValue { color: #00e5ff; font-size: %2px; font-weight: 700; }
-        QLineEdit, QSpinBox, QComboBox, QTableWidget, QListWidget, QTextBrowser {
+        QDialog, QMessageBox, QFileDialog, QInputDialog { background: #070f18; color: #d8e8f0; }
+        QDialog QLabel, QMessageBox QLabel { color: #d8e8f0; }
+        QScrollArea, QScrollArea > QWidget > QWidget, QStackedWidget { background: transparent; }
+        QGroupBox { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a;
+            border-radius: 4px; margin-top: 10px; padding: 10px 8px 8px; font-weight: 600; }
+        QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; background: #0a1420; }
+        QLineEdit, QSpinBox, QComboBox, QTableWidget, QListWidget, QTextBrowser, QPlainTextEdit {
             color: #d8e8f0; background: #0a1420; border: 1px solid #14384a;
             selection-background-color: #0e5a70; selection-color: #ffffff;
         }
         QLineEdit, QSpinBox, QComboBox { min-height: 24px; border-radius: 3px; padding: 2px 5px; }
-        QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: #00e5ff; }
+        QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QTableWidget:focus, QListWidget:focus { border-color: #00e5ff; }
+        QComboBox QAbstractItemView, QAbstractItemView { color: #d8e8f0; background: #0a1420;
+            border: 1px solid #14384a; selection-background-color: #0e5a70; selection-color: #ffffff; }
+        QTableWidget { gridline-color: #14384a; alternate-background-color: #0d1a26; }
+        QTableWidget::item, QListWidget::item { padding: 5px; }
         QHeaderView::section { color: #7fa8bd; background: #0d1c2a; border: 1px solid #14384a; padding: 5px; font-weight: 700; }
+        QTabWidget::pane { background: #070f18; border: 1px solid #14384a; }
+        QTabBar::tab { color: #9fd8e8; background: #0a1420; border: 1px solid #14384a;
+            padding: 7px 12px; min-height: 22px; }
+        QTabBar::tab:selected { color: #ffffff; background: #0e3545; border-bottom-color: #00e5ff; }
+        QTabBar::tab:hover:!selected { background: #102331; }
+        QTextBrowser a { color: #00e5ff; }
         QDockWidget::title { background: #0a1420; color: #00e5ff; padding: 8px; font-weight: 700; letter-spacing: 1px; }
         QMenu, QMenuBar { color: #d8e8f0; background: #070f18; border: 1px solid #14384a; }
         QMenu::item:selected, QMenuBar::item:selected { background: #0e5a70; color: #ffffff; }
