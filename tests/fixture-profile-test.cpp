@@ -46,6 +46,11 @@ int main() {
 	expect(result.name == "PAR" && result.channels.size() == 1, "trims name and imports channel");
 	expect(result.channels[0].role == "Vermelho" && result.channels[0].idle == 32
 		   && result.channels[0].audioSource == 2, "preserves valid channel values");
+	expect(parse(R"({"format":"S0LE fixture profile","version":1,"name":"Bounds","channels":[{"role":"Dimmer","idle":0,"audioSource":0},{"role":"Dimmer","idle":255,"audioSource":4}]})",
+				 result, error), "accepts inclusive minimum and maximum channel values");
+	expect(result.channels[0].idle == 0 && result.channels[0].audioSource == 0
+		   && result.channels[1].idle == 255 && result.channels[1].audioSource == 4,
+		   "preserves values at both accepted range boundaries");
 
 	expect(parse(R"({"format":"S0LE fixture profile","version":1,"name":"Legacy","channels":[{"role":"Dimmer"}]})",
 				 result, error), "accepts omitted optional version-1 fields");
@@ -81,10 +86,12 @@ int main() {
 		   "rejects non-numeric audio reaction");
 	const QString previousName = result.name;
 	const std::size_t previousChannelCount = result.channels.size();
-	expect(!parse(R"({"format":"S0LE fixture profile","version":2,"name":"x","channels":[{"role":"Dimmer"}]})",
-				  result, error), "rejects invalid profile without replacing existing result");
-	expect(result.name == previousName && result.channels.size() == previousChannelCount,
-		   "preserves destination data after a failed parse");
+	expect(!parse(R"({"format":"S0LE fixture profile","version":1,"name":"Partial","channels":[{"role":"Vermelho","idle":99},{"role":"Missing"}]})",
+				  result, error), "rejects a later invalid channel after parsing valid data");
+	expect(result.name == previousName && result.channels.size() == previousChannelCount
+		   && result.channels[0].role == "Dimmer" && result.channels[0].idle == 0
+		   && result.channels[0].audioSource == 0,
+		   "preserves all destination data after a partial parse failure");
 
 	if (failures != 0) return 1;
 	std::cout << "Fixture profile validation tests passed.\n";
