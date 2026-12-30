@@ -1879,9 +1879,9 @@ void ShowWorkspace::guide() {
     <li><b>Canais</b> — quantidade de canais do modo selecionado no aparelho.</li>
     <li><b>Posição X/Y e Direção</b> — só afetam a representação visual (o ângulo
         do feixe desenhado), não o aparelho físico.</li>
-    <li><b>Efeito de áudio</b> — ver seção 6.</li>
-    <li><b>Cor de prévia / controle</b> — define cor manual do aparelho (desliga o
-        seguir-áudio para ele enquanto a cor estiver ativa).</li>
+    <li><b>Efeito de áudio</b> — ver seção 7.</li>
+    <li><b>Cor de prévia / controle</b> — define uma cor manual e pausa globalmente
+        <b>Seguir áudio</b>; use Espetáculo → Seguir áudio para retomar.</li></li>
     <li><b>Tabela de canais</b> — mostra função e valor DMX de cada canal;
         "Aplicar valores DMX" envia valores crus (0–255) diretamente.</li>
     <li><b>Editar perfis e funções</b> — abre o editor completo de patch
@@ -1892,7 +1892,7 @@ void ShowWorkspace::guide() {
     <ol>
     <li>O status mostra <b>ARMADO</b>? (Se não, clique Armar.)</li>
     <li>A <b>intensidade</b> está acima de 0%?</li>
-    <li>A saída física foi <b>autivada</b> (USB DMX ou Art-Net) nesta sessão?</li>
+    <li>A saída física foi <b>ativada</b> (USB DMX ou Art-Net) nesta sessão?</li>
     <li>O rodapé mostra ART-NET ● ou USB DMX ●?</li>
     <li>Algum fixture tem cor/cena/efeito gerando valores (painel Art-Net mostra
         "N canais ativos" — se 0, a composição está zerada)?</li>
