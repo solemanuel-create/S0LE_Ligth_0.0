@@ -145,6 +145,7 @@ Cada entrega relevante deve:
 - **30/12/2026**: Editor de perfil mostra o mapa de canais e a faixa DMX atualizados em tempo real; aponta endereço fora do universo ou sobreposição com fixture existente antes de salvar. Essa é uma validação local de patch, não uma confirmação física do mapa do aparelho.
 - **30/12/2026**: Inspector reorganizado em grade 2×2 para ações de alinhamento/distribuição e colunas DMX dimensionadas para reduzir overflow. Em 1600×900, UI Automation confirmou o estado desarmado/saídas inativas e que as ações de alinhamento e cabeçalhos da tabela cabem nos limites da janela após o ajuste; o controle inferior de valores DMX fica na área rolável. Captura visual não pôde ser inspecionada nesta sessão; 800×550 e DPI alto seguem pendentes.
 - **30/12/2026**: Guia F1 corrigido para apontar o efeito de áudio à seção certa, explicar que a cor manual pausa o seguimento global e corrigir o texto do checklist de ativação da saída.
+- **30/12/2026**: Importação de perfil valida objeto JSON, assinatura/versão S0LE, nome, limite de canais e campos de cada canal; perfis incompatíveis ou canais inválidos agora são rejeitados com indicação clara, sem conversão silenciosa para função/reação padrão.
 
 ### Próximas Entregas (Sprint Executiva)
 
