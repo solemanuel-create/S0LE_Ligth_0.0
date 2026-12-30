@@ -1513,6 +1513,60 @@ void ShowWorkspace::timeline() {
         cues_.erase(cues_.begin() + i); changed(); fill();
     });
 
+    QMap<QString, std::vector<int>> fadeFromValues, fadeTargetValues;
+    QMap<QString, QColor> fadeFromColors, fadeTargetColors;
+    qint64 fadeStartMs = 0;
+    int fadeDurationMs = 0;
+    bool fadeActive = false;
+    auto valuesForScene = [this](const ShowFixture& fixture, const ShowScene& scene) {
+        std::vector<int> values(fixture.channels.size(), 0);
+        const auto direct = scene.values.constFind(fixture.id);
+        if (direct != scene.values.constEnd()) {
+            for (std::size_t i = 0; i < values.size() && i < direct.value().size(); ++i)
+                values[i] = qBound(0, direct.value()[i], 255);
+            return values;
+        }
+        const QColor color = scene.colors.value(fixture.id, QColor(0, 0, 0));
+        const bool lit = color.red() || color.green() || color.blue();
+        const bool hasWhite = std::any_of(fixture.channels.begin(), fixture.channels.end(),
+            [](const ShowChannel& channel) { return channel.role == white; });
+        const int whiteValue = hasWhite ? qMin(color.red(), qMin(color.green(), color.blue())) : 0;
+        for (std::size_t i = 0; i < fixture.channels.size(); ++i) {
+            const auto& channel = fixture.channels[i];
+            if (channel.role == red) values[i] = color.red() - whiteValue;
+            else if (channel.role == green) values[i] = color.green() - whiteValue;
+            else if (channel.role == blue) values[i] = color.blue() - whiteValue;
+            else if (channel.role == white) values[i] = whiteValue;
+            else if (channel.role == dimmer) values[i] = lit ? 255 : 0;
+            else if ((channel.role == shutter || channel.role == strobo || channel.role == other) && lit)
+                values[i] = channel.idle;
+        }
+        return values;
+    };
+    auto advanceFade = [&](qint64 atMs) {
+        if (!fadeActive) return;
+        const qint64 fadeElapsed = qMax<qint64>(0, atMs - fadeStartMs);
+        if (fadeDurationMs <= 0 || fadeElapsed >= fadeDurationMs) {
+            rawOverrides_ = fadeTargetValues;
+            colors_ = fadeTargetColors;
+            fadeActive = false;
+            return;
+        }
+        for (const auto& fixture : fixtures_) {
+            rawOverrides_[fixture.id] = sole::interpolateCueValues(
+                fadeFromValues.value(fixture.id), fadeTargetValues.value(fixture.id),
+                fadeElapsed, fadeDurationMs);
+            const QColor from = fadeFromColors.value(fixture.id, QColor(0, 0, 0));
+            const QColor to = fadeTargetColors.value(fixture.id, QColor(0, 0, 0));
+            const double progress = double(fadeElapsed) / fadeDurationMs;
+            auto blend = [progress](int a, int b) {
+                return qBound(0, int(std::lround(a + (b - a) * progress)), 255);
+            };
+            colors_[fixture.id] = QColor(blend(from.red(), to.red()), blend(from.green(), to.green()),
+                                         blend(from.blue(), to.blue()));
+        }
+    };
+
     QElapsedTimer clock;
     QTimer timelineTimer;
     bool playing = false, paused = false, playbackMode = false;
@@ -1531,7 +1585,7 @@ void ShowWorkspace::timeline() {
         timelineTimer.stop();
         wavPlayback_.stop();
         playing = false; paused = false; playbackMode = false;
-        elapsed = 0; lastPlaybackPosition = -1;
+        elapsed = 0; lastPlaybackPosition = -1; fadeActive = false;
         followAudio();
         setEditingEnabled(true);
         playbackPosition->setText("Parado");
@@ -1609,14 +1663,26 @@ void ShowWorkspace::timeline() {
             const auto& cue = cues_[i];
             if (i < fired.size() && !fired[i] && cue.timestampMs <= now) {
                 fired[i] = true;
-                for (const auto& scene : scenes_) if (scene.name == cue.sceneName) {
-                    audioFollow_ = false;
-                    rawOverrides_ = scene.values;
-                    colors_ = scene.colors;
-                    break;
+                auto scene = std::find_if(scenes_.begin(), scenes_.end(),
+                    [&](const ShowScene& item) { return item.name == cue.sceneName; });
+                if (scene == scenes_.end()) continue;
+                advanceFade(cue.timestampMs);
+                fadeFromValues.clear();
+                fadeTargetValues.clear();
+                for (const auto& fixture : fixtures_) {
+                    fadeFromValues.insert(fixture.id, rawValues(fixture.id));
+                    fadeTargetValues.insert(fixture.id, valuesForScene(fixture, *scene));
                 }
+                fadeFromColors = colors_;
+                fadeTargetColors = scene->colors;
+                fadeStartMs = cue.timestampMs;
+                fadeDurationMs = cue.durationMs;
+                audioFollow_ = false;
+                fadeActive = true;
+                advanceFade(cue.timestampMs);
             }
         }
+        advanceFade(now);
         if (playbackMode && playbackStatus == WasapiPlayback::Status::Completed) {
             stopTimeline();
             playbackPosition->setText("Reprodução WAV concluída.");
