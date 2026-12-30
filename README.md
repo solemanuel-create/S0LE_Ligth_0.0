@@ -46,7 +46,7 @@ O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do 
 - Exemplos validated: abrem sem erro; examples/ contém apenas arquivos 5/5 fixtures
 
 ### P6 - Qualidade, Testes e Documentação
-- CTest inclui `effects_stress` (14 tipos, 3 modos, 15000 ciclos), áudio, núcleo de intensidade e validação isolada de importação de perfis
+- CTest inclui `effects_stress` (14 tipos, 3 modos, 15000 ciclos e entradas temporais/parâmetros extremos), áudio, núcleo de intensidade e validação isolada de importação de perfis
 - Estado validado: 11/11 em Debug e Release; ASan continua como meta separada (`SOLE_ENABLE_ASAN=ON`)
 - Build validado preset vs2026 (MSVC v145, CMake 4.2+, Qt 6.8.3 MSVC 2022 x64)
 - README atualizado a cada entrega com registro datado; física vs. simulação declarada
@@ -149,13 +149,14 @@ Cada entrega relevante deve:
 - **30/12/2026**: Validação do perfil foi extraída para um parser testável fora da janela e conectada ao importador; os testes cobrem JSON inválido, formato/versão, nome, canais, limites inclusivos dos valores e preservação do resultado após falha em parsing parcial. Build Debug/Release e CTest 11/11 em ambos passaram; nenhuma saída física foi exercitada.
 - **30/12/2026**: Faixa de faders agora permite rolagem horizontal quando a quantidade de aparelhos excede a largura disponível; vertical continua sem rolagem e os botões de seleção recebem o estilo interativo correto. Alteração de layout/estilo, sem validação física de saída.
 - **30/12/2026**: Catálogo de funções de canal centralizado e compartilhado entre patch, validação do projeto, importação de perfis e testes, removendo listas duplicadas que poderiam divergir.
+- **30/12/2026**: Efeitos temporais protegidos contra overflow ao converter timestamps de época para índices/matizes; saída limitada agora trata parâmetros não finitos sem conversão float/int inválida. `effects_stress` verifica equivalência de fase para timestamps de época versus tempo reduzido pelo período e cobre extremos de `int64_t`/parâmetros. Referências: [regra C++ de conversão float-integral](https://eel.is/c++draft/conv.fpint) e [discussão comunitária Stack Overflow sobre conversões double→inteiro fora do intervalo](https://stackoverflow.com/questions/25857843/how-do-i-convert-an-arbitrary-double-to-an-integer-while-avoiding-undefined-beha). Build e CTest em Debug/Release; DMX físico não foi testado.
 
 ### Próximas Entregas (Sprint Executiva)
 
 - **FASE 1 (parcial)**: Ícone multi-resolução runtime e recurso `.ico` do executável entregues; estilos centralizados; grade 2×2 e colunas compactas no inspector. Inspeção visual manual, 800×550 e DPI alto ainda pendentes.
 - **FASE 2 (parcial)**: Tooltips e revisão de caminhos dos cinco menus reais, remoção de atualização redundante e correção do guia F1 sobre efeitos; inspeção visual dos menus e revisão completa de redundâncias ainda pendentes.
 - **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal, busca, alocação automática e pré-visualização ao vivo do mapa/faixa DMX entregues; validação visual e confirmação física dos perfis seguem pendentes.
-- **FASE 4**: Timeline/Cues BPM/Cues + 14 efeitos parametrizados; fallback seguro (guard SEH + log %TEMP%\sole-tick.log)
+- **FASE 4 (implementação principal entregue; validação física pendente)**: Timeline/Cues com BPM, Tap Tempo, Snap, Loop e transporte; 14 efeitos parametrizados; guard SEH e log `%TEMP%\sole-tick.log`. Testes de lógica/efeitos passam; reprodução/saída e comportamento em live ainda precisam de validação física.
 - **FASE 5**: USB Open-DMX via FTDI (src/infrastructure); Faders por aparelho 0–100% com liveLevels persistido
 - **FASE 6**: Timeline/Cues completa; persistência {audioFile,bpm,snapToBeat,cues}; fechamento seguro automatizado
 - **FASE 7**: CTest ampliado (effects_stress, áudio, núcleo); Build vs2026 validado; Inspeção UI Automation (offscreen check)

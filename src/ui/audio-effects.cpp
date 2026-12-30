@@ -4,7 +4,23 @@
 #include <cmath>
 
 namespace {
-int clamp8(float v) { return std::clamp(int(v), 0, 255); }
+int clamp8(float value) {
+    if (!std::isfinite(value)) return 0;
+    return int(std::clamp(value, 0.0f, 255.0f));
+}
+int hueFromPhase(double phase) {
+    if (!std::isfinite(phase)) return 0;
+    phase = std::fmod(phase, 360.0);
+    if (phase < 0.0) phase += 360.0;
+    return int(phase);
+}
+int chaseStep(std::int64_t nowMs, float speed, int count) {
+    if (count <= 0) return 0;
+    double phase = std::fmod(double(nowMs) * double(speed) / 110.0, double(count));
+    if (!std::isfinite(phase)) return 0;
+    if (phase < 0.0) phase += count;
+    return int(phase);
+}
 }
 
 FxRgb evalEffectLayer(int type, const FxParams& p, const sole::BandLevels& b,
@@ -27,15 +43,15 @@ FxRgb evalEffectLayer(int type, const FxParams& p, const sole::BandLevels& b,
     }
     case 3: { // Arco-íris
         int v = clamp8((0.30f + (b.mid + b.high) * p.gain * 0.70f) * 255);
-        int hue = int(nowMs / 30.0 * p.speed + index * 50.0) % 360;
-        if (hue < 0) hue += 360;
+        int hue = hueFromPhase(double(nowMs) / 30.0 * p.speed + index * 50.0);
         if (p.direction < 0) hue = (360 - hue) % 360;
-        float s = std::clamp(p.saturation, 0.0f, 1.0f);
-        QColor hsv = QColor::fromHsv(hue, int(255 * s), v);
+        const float saturation = std::isfinite(p.saturation)
+            ? std::clamp(p.saturation, 0.0f, 1.0f) : 0.0f;
+        QColor hsv = QColor::fromHsv(hue, int(255 * saturation), v);
         c.r = hsv.red(); c.g = hsv.green(); c.b = hsv.blue(); break;
     }
     case 4: { // Perseguição
-        int step = count ? int(nowMs * p.speed / 110) % count : 0;
+        const int step = chaseStep(nowMs, p.speed, count);
         int v = index == step ? clamp8((b.low + b.mid) * p.gain * 255) : 0;
         c.r = v; c.b = std::min(255, v * 2 / 3); break;
     }
@@ -87,8 +103,7 @@ FxRgb evalEffectLayer(int type, const FxParams& p, const sole::BandLevels& b,
         break;
     }
     case 10: { // Aurora
-        int hue = int(nowMs * 0.02 * p.speed + index * 37) % 360;
-        if (hue < 0) hue += 360;
+        int hue = hueFromPhase(double(nowMs) * 0.02 * p.speed + index * 37.0);
         int v = clamp8((b.low * 0.5f + b.mid * 0.7f + b.high * 0.9f) * p.gain * 140
                        * p.sensitivity);
         QColor hsv = QColor::fromHsv(hue, 110, v);
@@ -106,8 +121,7 @@ FxRgb evalEffectLayer(int type, const FxParams& p, const sole::BandLevels& b,
     case 12: { // Plasma
         float w = std::sin(nowMs * 0.003 * p.speed + index * 0.9)
                 + std::sin(nowMs * 0.0017 * p.speed * 1.3 + index * 2.1);
-        int hue = int((w * 0.25 + 0.5) * 360 + index * 30) % 360;
-        if (hue < 0) hue += 360;
+        int hue = hueFromPhase((w * 0.25 + 0.5) * 360 + index * 30);
         int v = clamp8((b.low + b.mid + b.high) * p.gain * 90 * p.sensitivity
                        + 20 * (0.5f + 0.5f * w));
         QColor hsv = QColor::fromHsv(hue, 200, v);
