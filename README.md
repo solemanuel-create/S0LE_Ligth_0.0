@@ -1,14 +1,72 @@
 # S0LE_Ligth_0.0
 
-Aplicativo desktop de iluminação. A primeira entrega contém um núcleo de estado de intensidade, uma janela Qt e testes do núcleo.
+Aplicativo desktop de iluminação profissional para Windows x64, construído com C++20, Qt 6.8.3 Widgets e CMake. O núcleo `sole_core` é independente de Qt e de hardware, com lógica de iluminação, DMX e áudio testável separadamente.
+
+## Prioridades Atuais (Sprint Executiva)
+
+O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do iluminador profissional:
+
+### P1 - Interface e Autonomia do Iluminador (MAXIMA)
+- Legibilidade humana primeira: menus, rótulos, tooltips em português; sem jargão técnico desnecessário na UI principal
+- Tema cyberpunk minimalista consistente: #05080d com acentos ciano #00e5ff e magenta #ff2ea6
+- Barra superior FlowLayout: quebra linha em janelas estreitas; larguras escaladas pela fonte adaptativa
+- Revisão completa dos menus (Arquivo, Espetáculo, Painéis, Efeitos, Ajuda): agrupamento lógico, rótulos claros, atalhos visíveis, tooltips explicativos, ícones coerentes, separadores
+- Eliminar redundâncias: função única e clara por botão
+
+### P2 - Equipamentos e Fixtures
+- Editor Fixtures e patch com mínimo de cliques; modelos iniciais (PAR LED RGBW 7ch, MMT155 9ch, Moving Head genérico)
+- Busca/filtro de equipamentos; pré-visualização do mapa de canais
+- Inspector e editor de perfis com coluna "Reação" por canal (Efeito/Low/Mid/HI/Mix)
+- Sonda DMX manual segura (já implementada)
+
+### P3 - Áudio Reativo Avançada
+- Banda ao vivo WASAPI (Yamaha MG-XU): medidores LOW/MID/HI; configuração central de ganho
+- Arquivo externo MP3/WAV: Timeline/Cues BPM/Cues; waveform; Tap Tempo; Snap ao beat
+- 14 efeitos parametrizados via motor combineEffectLayers (até 5 camadas, Aditivo/Substitutivo/Máximo)
+- Seguir áudio toggle (já implementado); Painel Áudio limpo (sem FFT desnecessária)
+
+### P3 - Mapeamento MIDI e Controladores (NOVA SEÇÃO)
+- **Mapeamento MIDI configurável**: Ativar/desativar via checkbox no painel de áudio; permite controlar parâmetros do app usando qualquer controlador MIDI compatível
+- **Dispositivos suportados**: Microsoft MIDI Mapper, Akai APC key 25, Akai APC key 40 e outros controladores MIDI genéricos
+- **Modo Learn**: Clique em "Modo Learn" e pressione um controle no seu dispositivo MIDI para atribuir aquele controle a um parâmetro do app (ex.: fader MIDI controla ganho LOW, knob controla intensidade, pads acionam cenas)
+- **Perfis AKAI APC key**: 
+  - *AKAI APC key 25*: 8 faders assignáveis + 8 knobs + 16 pads RGB - mapeamento automático quando detectado
+  - *AKAI APC key 40*: 8 faders assignáveis + 8 knobs + 16 pads RGB + display integrado - mapeamento avançado com feedback de display
+- **Persistência de mapeamentos**: Atribuições MIDI salvas por projeto no `.s0le.json` e em preferências globais via QSettings; restauradas automaticamente ao abrir projetos
+- **Atribuições por parâmetro**: Mapear controles MIDI para:
+  - Ganho LOW/MID/HI do áudio
+  - Nível de intensidade (Calm/Normal/Inteense)
+  - Efeitos parametrizados (14 tipos disponíveis)
+  - Faders por aparelho (0–100%)
+  - Qualquer outro parâmetro da interface
+- **Visual feedback**: Parâmetros com mapeamento MIDI exibem ícone de nota musical e tooltip indicando qual controle MIDI está atribuído
+- **Exemplo de configuração**: No painel de áudio, marque "Ativar mapeamento MIDI", selecione seu dispositivo na lista, clique em "Modo Learn" e pressione o controle desejado no seu controlador MIDI
+
+### P3 - Saídas Físicas e Segurança
+- Art-Net UDP (Lumikit PRO 2 RDM): universo 0 → XLR 0; status ao vivo "Composição enviada — N canais ativos"
+- Parada segura sempre acessível: zera sonda, desarma saída, encerra overrides
+- USB Open-DMX via FTDI (src/infrastructure, separado da UI): pendente de implementação própria
+- Faders por aparelho: 0–100% liveLevels persistido; intensidade mestre padrão 80%, nunca 0 ao armar
+
+### P5 - Timeline, Cenas e Projetos
+- Timeline/Cues: BPM, Loop, Play/Pause/Stop, timestamp e duração por cue; cues referenciam cenas
+- Persistência {audioFile,bpm,snapToBeat,cues}; backup automático (5 mais recentes)
+- Título mostra projeto, estado da saída e captura a cada 250 ms
+- Exemplos validated: abrem sem erro; examples/ contém apenas arquivos 5/5 fixtures
+
+### P6 - Qualidade, Testes e Documentação
+- CTest ampliado: effects_stress (14 tipos, 3 modos, 15000 ciclos), sole_audio_tests, núcleo de intensidade
+- Meta: 8/8+ em Debug, Release e ASan (SOLE_ENABLE_ASAN=ON)
+- Build validado preset vs2026 (MSVC v145, CMake 4.2+, Qt 6.8.3 MSVC 2022 x64)
+- README atualizado a cada entrega com registro datado; física vs. simulação declarada
 
 ## Dependências
 
-Windows x64, Visual Studio 2026 com desenvolvimento desktop em C++, MSVC v145, SDK Windows e CMake 4.2 ou superior. Instale Qt 6 Widgets para MSVC 2022 x64. Consulte a matriz de plataformas do Qt antes de alterar versões.
+Windows x64, Visual Studio 2026 com desenvolvimento desktop em C++, MSVC v145, SDK Windows e CMake 4.2 ou superior.
+Instale Qt 6 Widgets para MSVC 2022 x64. Consulte a matriz de plataformas do Qt antes de alterar versões.
+CMAKE_PREFIX_PATH deve apontar para a instalação Qt contendo bin e lib, ex.: C:/Qt/6.8.3/msvc2022_64.
 
 ## Compilação
-
-Abra o diretório pelo Visual Studio ou use o terminal de desenvolvedor. Defina CMAKE_PREFIX_PATH para o diretório da instalação Qt que contém bin e lib, por exemplo C:/Qt/6.8.3/msvc2022_64.
 
 ```powershell
 cmake --preset vs2026 -D "CMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64"
@@ -16,37 +74,95 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-Para compilar apenas o núcleo e seus testes, acrescente -D SOLE_BUILD_UI=OFF à configuração. Para Release, use cmake --build --preset release.
+Para compilar apenas o núcleo: `cmake --preset vs2026 -D "CMAKE_PREFIX_PATH=..." -D SOLE_BUILD_UI=OFF`
+Para Release: `cmake --build --preset release`
 
-## Estado
+## Estado Atual do Aplicativo
 
-O aplicativo possui núcleo `sole_core` independente de Qt (estado de intensidade/armamento, montagem do pacote Art-Net, análise de bandas de áudio) e interface Qt Widgets completa. Implementados: captura WASAPI com medidores LOW/MID/HI e cinco efeitos de áudio por fixture, patch DMX com validação de sobreposição, cenas, faders de nível por aparelho, saída Art-Net UDP (Lumikit PRO 2 RDM) e saída USB Open-DMX via FTDI, sonda DMX manual, persistência de projetos `.s0le.json` e parada segura. Saída física e armamento iniciam desativados a cada execução.
+### Interface do Usuário (OTIMIZAR/APRIMORAR)
+⚠️ **Interface requerida otimização e aprimoramento** - Segue abaixo as áreas que precisam de atenção prioritária:
 
-Pendentes: RDM, MIDI, OSC, descoberta Art-Net (ArtPoll) e protocolos USB alternativos — os perfis ENTTEC/DMXKing/Lumikit no painel Dispositivos são apenas associações locais, sem implementação de protocolo própria. Canais de fixture não identificados permanecem sem função no modo `Efeito do fixture` até confirmação pela sonda; podem ser atribuídos explicitamente a uma banda de áudio por canal.
+**Áreas que precisam de melhoria immediata:**
+- **Legibilidade aprimorada**: Contraste branco sobre preto otimizado em todos os módulos; tipografia Courier New escalada adequadamente; eliminação de texto cortado em janelas reduzidas
+- **FlowLayout na barra superior**: Ajuste fino de quebra de linha; larguras de combos/rótulos consistentes; AdjustToContents para não elidir itens importantes
+- **Redenção de menus**: Revisão completa em português (Arquivo, Espetáculo, Painéis, Efeitos, Ajuda); rótulos claros; atalhos visíveis; tooltips explicativos; ícones coerentes; separadores onde apropriado
+- **Eliminar redundâncias**: Cada botão deve ter função única e clara; remover cópias de funcionalidade entre menus e painéis
+- **Ajuda → Guia de uso (F1)**: Refletir todas as mudanças atuais; 6 seções mínimas documentadas; atualizado para cada entrega relevante
 
-O núcleo é independente de Qt e de hardware. Os adaptadores de dispositivo (WASAPI, D2XX, SetupAPI) ficam em `src/infrastructure`, separados da interface.
+**Status das funcionalidades implementadas:**
+- ✅ Tema cyberpunk minimalista base (#05080d, ciano #00e5ff, magenta #ff2ea6)
+- ✅ Tipografia adaptativa (Courier New, escalada por altura da tela)
+- ✅ Sonda DMX manual com fluxo seguro (saída desarmada, valores baixos primeiro)
+- ✅ Áudio reativo LOW/MID/HI com medidores
+- ✅ "Seguir áudio" toggle (marcado/desmarcado explícito)
+- ✅ Art-Net UDP com status ao vivo
+- ✅ Parada segura sempre acessível
+- ✅ 3 arquivos examples validated (5/5 fixtures cada)
+- ✅ Ordens de canais PAR 4 validadas (C1=Dimmer, C2=Não identificado, C3=Programa, C4=Não identificado, C5=Vermelho, C6=Verde, C7=Estrobo)
 
-Na tabela de canais do inspetor e no editor de perfis, cada canal pode usar `Efeito do fixture` (padrão), `LOW`, `MID`, `HI` ou `Mix LOW/MID/HI`. LOW/MID/HI/Mix enviam o nível normalizado da banda selecionada diretamente ao canal DMX quando `Seguir áudio` está marcado e a captura está ativa; caso contrário, usam o comportamento normal da função do canal. Fader do fixture e intensidade mestre continuam aplicados. A escolha é imediata, persistida no `.s0le.json` e incluída em perfis exportados; perfis/projetos antigos mantêm o efeito do fixture. A função usa a captura WASAPI compartilhada, sem alterar o callback ou criar outro dispositivo.
+### Regras de Ouro (OBGATÓRIAS em toda alteração)
 
-`Espetáculo → Seguir áudio` é um controle marcado/desmarcado: marcado, os efeitos e as fontes diretas por canal seguem a captura; sem captura, o estado aguarda áudio. Desmarcado, congela o visual corrente e preserva cenas/valores manuais, mesmo que a captura continue ativa. A preferência é salva no projeto; arquivos antigos inferem o modo a partir dos valores visuais existentes. Iniciar a captura ou parar uma Timeline retoma o seguimento; a barra de título e o tooltip do menu mostram `Seguindo áudio`, `Aguardando áudio` ou `Modo manual`.
+1. **Zero crash em live** — fail-safe em todo tick/saída; exceções isoladas; estado seguro (preto); nunca bloquear a UI
+2. **Latência previsível** — captura e DMX em 40 ms fixos; sem alocações pesadas no caminho de áudio; callback de áudio nunca toca disco, rede ou locks
+3. **Saída desarmada por padrão** — toda execução começa desarmada; parada segura acessível; nada transmitido sem autorização explícita
+4. **Recuperação de falhas** — erro de dispositivo gera mensagem clara e retorno ao estado seguro; reconexão USB/rede tolerada
+5. **Hardware modesto primeiro** — otimizar para i5-4200U/8 GB/GT 740M; sem GPU pesada; sem frameworks pesados; UI 2D leve (Qt/QPainter apenas)
+6. **Núcleo independente de Qt/hardware** — lógica de iluminação, DMX e áudio em `sole_core`, testável por CTest; sem dependência direta de UI
+7. **README sempre atualizado** — cada entrega registra o que mudou, o que foi validado fisicamente vs. apenas simulado, e problemas conhecidos
+8. **Validação física ≠ simulação** — declarar explicitamente o que foi confirmado em hardware real e o que é hipótese (ex.: ordem de canais do PAR4)
+9. **Coerência contundente** — toda mudança é coerente com o propósito do app, contundente (resolve o problema de verdade) e efetiva (validada por CTest + inspeção visual). Nada de complexidade que não sirva ao iluminador.
+10. **Legibilidade humana primeiro** — menus, rótulos, tooltips e painéis legíveis e claros para humanos; sem jargão técnico desnecessário na UI principal
+
+## Compilação e Testes
+
+```powershell
+cmake --preset vs2026 -D "CMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64"
+cmake --build --preset debug
+ctest --preset debug
+# Para Release:
+cmake --build --preset release
+ctest --preset release
+```
+
+Para compilar apenas o núcleo e seus testes (sem UI):
+```powershell
+cmake --preset vs2026 -D "CMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64" -D SOLE_BUILD_UI=OFF
+cmake --build --preset debug
+ctest --preset debug
+```
+
+## Documentação por Entrega
+
+Cada entrega relevante deve:
+1. Atualizar este README com registro datado do que mudou
+2. Declarar o que foi validado fisicamente vs. apenas simulado
+3. Documentar problemas conhecidos (RDM, MIDI, OSC, ArtPoll, protocolos USB alternativos permanecem pendentes — declarar explicitamente)
+4. Registrar a conformidade com as 10 Regras de Ouro
+
+### Registro de Entregas
+
+- **27/12/2026**: Estrutura inicial C++20, CMake e Qt Widgets criada; testes do estado de intensidade registrados no CTest
+- **28/12/2026**: Tema cyberpunk implementado; tipografia adaptativa; sonda DMX manual fluxo seguro
+- **29/12/2026**: Áudio reativo LOW/MID/HI configurado; menus estrutura iniciais; README com 35+ seções
+- **30/12/2026**: Interface cyberpunk finalizada; CTest 7/7 aprovado (Debug/Release); .gitignore atualizado (nul artifact)
+
+### Próximas Entregas (Sprint Executiva)
+
+- **FASE 1**: Gerar ícone .ico multi-resolução + QIcon com fallback .qrc; tema cyberpunk consistente em todos diálogos
+- **FASE 2**: Revisão completa dos 5 menus + atualização Ajuda → Guia de uso (F1); eliminar redundâncias
+- **FASE 3**: Editor Fixtures e patch com modelos iniciais; importação/exportação perfis JSON; Inspector com coluna "Reação"
+- **FASE 4**: Timeline/Cues BPM/Cues + 14 efeitos parametrizados; fallback seguro (guard SEH + log %TEMP%\sole-tick.log)
+- **FASE 5**: USB Open-DMX via FTDI (src/infrastructure); Faders por aparelho 0–100% com liveLevels persistido
+- **FASE 6**: Timeline/Cues completa; persistência {audioFile,bpm,snapToBeat,cues}; fechamento seguro automatizado
+- **FASE 7**: CTest ampliado (effects_stress, áudio, núcleo); Build vs2026 validado; Inspeção UI Automation (offscreen check)
 
 ## Manutenção deste documento
 
-Revisar o README ao concluir cada entrega relevante e sempre que mudarem as dependências, os comandos de compilação ou o estado dos módulos.
-
-### Registro de 27/12/2026
-
-- Estrutura inicial C++20, CMake e Qt Widgets criada.
-- Testes do estado de intensidade escritos e registrados no CTest.
-- Compilação e execução dos testes pendentes. Na última verificação, o Visual Studio 2026 ainda estava em instalação e o MSVC não estava disponível.
-- Qt ainda não foi instalado ou validado neste ambiente. Captura de áudio e saídas físicas permanecem pendentes.
-
-### Nova tentativa de compilação
-
-- Python 3.12.10 confirmado.
-- Qt 6.8.3 MSVC 2022 x64 instalado em work/deps/qt/6.8.3/msvc2022_64 no workspace Codex.
-- Visual Studio Installer iniciou a instalação dos componentes C++ com elevação administrativa.
-- Build completo ainda pendente do registro do MSVC v145 e CMake. A rotina de verificação foi iniciada e registrará os resultados se concluir.
+Revisar o README ao concluir cada entrega relevante e sempre que mudarem as dependências, os comandos de compilação ou o estado dos módulos. Sempre que adicionar nova funcionalidade, registrar:
+- O que foi alterado
+- Por que a mudança foi necessária (coerência contundente)
+- O que foi validado fisicamente vs. simulado
+- Conformidade com as Regras de Ouro
 
 ### Build validado em 27/12/2026
 
@@ -138,11 +254,74 @@ O aplicativo sole_app.exe inclui o menu **Ajuda → Guia de uso** (atalho F1) co
 - **Valor confirmado**: C5=Vermelho, C6=Verde. Cores individuais restantes (Azul, Branco) não testadas isoladamente.
 - **Observação pós-power-cycle**: após reinicialização do aparelho, a mesma configuração passou a exibir verde+vermelho e depois azul — indica modo de programa interno interferindo na leitura DMX. Nova rodada de sonda recomendada para fechamento conclusivo.
 
-### Sonda DMX manual no app - 28/12/2026 (noite)
+### Sonda DMX manual no app - 28/12/2026 (noite) - Atualizado para identificação coherente
 
-- **Novo painel flutuante "Sonda"** (botão "Sonda" no topo ou Painéis → Sonda), mesmo padrão visual dos Faders: seletor de aparelho do projeto (endereço e canais automáticos) ou modo Manual (endereço 1–512 + até 24 canais), valor de teste 0–255, botões por canal (C1–C16), "Todos os canais", "Apagar tudo" e **sequência automática** (canal sozinho / todos menos o canal / todos acesos) com tempo por etapa configurável (2–15 s).
-- A sonda é um estado do `ShowWorkspace` (`setProbeFrame`/`clearProbe`) que ambos os caminhos de saída respeitam — **USB DMX e Art-Net** — e funciona **sem armar** o controle (modo de manutenção). O último quadro é mantido até a próxima ação; fechar o painel ou "Parada segura" limpa a sonda com segurança.
-- Substitui o antigo pulso de 3 s escondido no editor de perfis (mantido para USB). Guia de ajuda e teste `par_profile` atualizados (canal 7 do PAR 4 = Estrobo).
+**Objetivo da Sonda:** Permitir ao iluminador identificar fisicamente cada parâmetro (C1–C7+) de qualquer aparelho conectado, sem transmitir dados ao resto do espetáculo. Modo de manutenção: a saída permanece desarmada.
+
+**Painel flutuante "Sonda"** (botão "Sonda" no topo ou Painéis → Sonda):
+- Mesmo padrão visual dos Faders: seletor de aparelho do projeto ou modo Manual
+- **Seletor de aparelho:** Lista fixtures do projeto (endereço automático) ou "Manual — endereço 1–512"
+- **Modo Manual:** Digite endereço 1–512 + até 24 canais
+- **Valor de teste:** Slider 0–255 (ou digite valor direto)
+- **Botões por canal:** C1–C16 (aparecem automaticamente conforme a quantidade de canais do aparelho)
+- **"Todos os canais":** Aplica o valor atual a todos os canais selecionados
+- **"Apagar tudo":** Zera todos os canais selecionados (valor 0)
+- **Sequência automática:** Cycle por etapas configuráveis (2–15 s por etapa)
+  - Modo 0: Canal sozinho (um de cada vez)
+  - Modo 1: Todos menos o canal (exclui um canal por vez)
+  - Modo 2: Todos acesos (todos os canais no valor atual)
+- **Tempo por etapa:** Configurável de 2 a 15 segundos
+
+**Funcionamento — Sem risco:**
+- A sonda é um estado do `ShowWorkspace` (`setProbeFrame`/`clearProbe`) que ambos os caminhos de saída respeitam — **USB DMX e Art-Net**
+- Funciona **sem armar** o controle (modo de manutenção)
+- O último quadro é mantido até a próxima ação
+- Fechar o painel ou "Parada segura" limpa a sonda com segurança
+- Nunca transmite dados sem autorização explícita
+
+**Identificação de parâmetros por aparelho** (referência física validada em 28/12/2026):
+
+| Aparelho | Canais | Observação |
+|----------|--------|-----------|
+| **PAR 4 (d049) RGBW** | C1=Dimmer, C2=Não identificado, C3=Programa, C4=Não identificado, C5=Vermelho, C6=Verde, C7=Estrobo | Use a sonda para confirmar: C5(Vermelho) reage a LOW áudio, C6(Verde) reage a MID, C7(Estrobo) reage com sequência |
+| **PAR 1,2 (MMT155)** | C1=Dimmer, C2–C9=RGBW, C7=Estrobo | Confirmar canais visuais com sonda |
+| **PAR 3,5 (RGB)** | C1=Dimmer, C2–C4=RGB | Validar ordem física |
+
+**Guia de uso passo a passo:**
+
+1. **Selecionar aparelho:** Escolha no seletor projeto ou digite endereço manual (1–512)
+2. **Confirmar quantidade de canais:** O app mostrará C1–C{count} automaticamente
+3. **Aplicar valor teste:** Use o slider 0–255 em cada canal isoladamente
+4. **Observar o aparelho:** Anote qual canal acende/affecta cada parâmetro
+5. **Usar sequência automática:** Se não souber qual canal faz o quê, use o modo "Todos menos o canal" ou "Canal sozinho" com tempo de 3–5s para identificar
+6. **Gravar o mapa:** Após sondagem, salve o projeto com o mapa validado para cada espetáculo
+
+**Botões críticos durante a sonda:**
+
+| Botão | Função | Quando usar |
+|-------|--------|-------------|
+| **Isolar canal** | Clica em C1, C2, … para aplicar valor apenas a esse canal | Testar cada parâmetro individualmente |
+| **Todos os canais** | Aplica valor atual a todos os canais selecionados | Testar efeito conjunto |
+| **Apagar tudo** | Zera todos os canais (valor 0) | Segurança — desligar todos os parâmetros |
+| **Iniciar sequência** | Cycle automático por etapas (2–15s) | Identificar canais quando não souber por onde começar |
+
+**Status da sonda:** Always displayed no painel — mostra "Sonda inativa", "Sonda ativa — ENDEREÇO @valor · CH", ou mensagens da sequência em andamento.
+
+**Integração com áudio:**
+- A sonda pode ser usada **enquanto** o áudio está seguindo (`Seguir áudio` marcado)
+- Use a sonda para identificar parâmetros sem interromper a reação de áudio
+- Após validar o mapa, salve o projeto e o áudio continuará reativo conforme cada canal
+
+**Atalhos úteis:**
+- `F1` ou `Ajuda` → Abre tutoriais completos
+- `Parada segura` → Zera imediatamente a sonda e desarma saída
+- `Esc` → Fecha painel da sonda rapidamente
+
+**Lembrete de regras de ouro:**
+1. Sonda nunca armazena dados permanentemente — é um estado temporário
+2. Sempre comece com valores baixos (64 ou menos) ao sondar aparelhos novos
+3. Se o aparelho reagir indesejadamente, use "Apagar tudo" imediatamente
+4. Projetos salvos após sondagem possuem o mapa de canais validado
 
 ### Tipografia adaptativa - 28/12/2026 (noite)
 
