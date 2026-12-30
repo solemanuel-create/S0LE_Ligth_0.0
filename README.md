@@ -414,6 +414,35 @@ Referências
 - Verificação: Debug, Release e ASan compilaram; CTest passou 8/8 em todas as configurações.
 - Validação física pendente: reação real de WASAPI, histerese, dispositivos Yamaha, percepção de cores e estresse prolongado com áudio.
 
+### Reação de Áudio por Fixture - 30/12/2026 (Nova Funcionalidade)
+
+Cada canal de cada fixture agora pode ter sua própria fonte de reação de áudio, permitindo comportamentos independentes por canal:
+
+- **Efeito do fixture (padrão)**: O canal segue o efeito global ativo na janela de efeitos. Não envia banda de áudio DMX diretamente.
+- **LOW**: O canal recebe apenas a banda baixa (20–250 Hz) do áudio capturado. Mapeia DMX: Low → 64 (vermelho fraco), nível normalizado.
+- **MID**: O canal recebe apenas a banda média (250–2000 Hz) do áudio capturado. Mapeia DMX: Mid → 128 (verde).
+- **HI**: O canal recebe apenas a banda aguda (2000–12000 Hz) do áudio capturado. Mapeia DMX: High → 191 (violeta).
+- **Mix LOW/MID/HI**: O canal recebe a mistura aditiva de todas as três bandas (LOW+MID+HI). Mapeia DMX: Mix → 128 (combinado).
+
+**Como configurar:**
+
+1. Abra o editor de **Fixtures e patch** (menu Espetáculo → Fixtures e patch).
+2. Selecione o fixture desejado.
+3. Clique em um canal (C1–C7) para abir o painel de propriedades.
+4. No campo "Reação", escolha entre: Efeito do fixture, LOW, MID, HI ou Mix.
+5. A seleção é persistida no projeto `.s0le.json` por canal individual.
+6. Quando "Seguir áudio" estiver ativo no painel Áudio, os canais com LOW/MID/HI/Mix enviarão o nível normalizado da banda respectiva ao respectivo canal DMX.
+
+**Observações importantes:**
+
+- A escolha de reação é **independente por canal**: o PAR 4 pode ter C3 = Programa, C5 = LOW, C6 = MID, C7 = HI, cada um reagindo de forma diferente.
+- O modo **Efeito do fixture** mantém o comportamento anterior (nenhum dado DMX de áudio enviado para esse canal).
+- Os canais com LOW/MID/HI/Mix funcionam **apenas quando** a captura WASAPI está ativa e "Seguir áudio" está marcado.
+- Cenas manuais e valores DMX diretos têm precedência sobre a reação de áudio quando `audioFollow_` está desligado.
+- A configuração é salva por canal e persistida no projeto — projetos antigos mantêm o efeito do fixture padrão.
+- O painel de reação aparece na tabela do inspector e no editor de perfis (coluna "Reação" adicionada em 30/12/2026).
+- Os níveis são mapeados diretamente: Low→64, Mid→128, High→191, Mix→128 (valores normalizados baseados nos testes `sole_audio_tests.exe`).
+
 ### Grade DMX e seleção múltipla - 29/12/2026
 
 - A planta 2D ganhou um toggle para `Modo Grade DMX`, desenhando referências dos canais 1-512 sobre a área existente sem enviar dados adicionais.
