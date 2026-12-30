@@ -941,12 +941,45 @@ void ShowWorkspace::fixtures() {
         form->addRow("Endereço inicial", address);
         auto* count = new QSpinBox; count->setRange(1, 512); count->setValue(int(f.channels.size()));
         form->addRow("Modo / canais", count);
+        auto* mapPreview = new QLabel;
+        mapPreview->setWordWrap(true);
+        mapPreview->setTextFormat(Qt::RichText);
+        mapPreview->setObjectName("patchMapPreview");
+        body->addWidget(mapPreview);
         auto* table = new QTableWidget(0, 4);
         table->setHorizontalHeaderLabels({"Canal", "Função", "Reação", "Valor aberto"});
         table->setAlternatingRowColors(true);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         body->addWidget(table);
         std::vector<ShowChannel> channels = f.channels;
+        auto updateMapPreview = [&] {
+            const int first = address->value();
+            const int last = first + count->value() - 1;
+            QStringList channelMap;
+            for (int i = 0; i < int(channels.size()); ++i)
+                channelMap << QString("C%1: %2").arg(i + 1).arg(channels[std::size_t(i)].role.toHtmlEscaped());
+            QString status;
+            if (last > 512) {
+                status = QString("<span style='color:#ff6b6b'><b>Intervalo inválido:</b> DMX %1–%2 excede o universo 1–512.</span>")
+                    .arg(first).arg(last);
+            } else {
+                QStringList overlaps;
+                for (const auto& otherFixture : fixtures_) {
+                    if (otherFixture.id == f.id) continue;
+                    const int otherFirst = otherFixture.address;
+                    const int otherLast = otherFirst + int(otherFixture.channels.size()) - 1;
+                    if (first <= otherLast && otherFirst <= last)
+                        overlaps << QString("%1 (DMX %2–%3)").arg(otherFixture.name.toHtmlEscaped())
+                            .arg(otherFirst).arg(otherLast);
+                }
+                status = overlaps.isEmpty()
+                    ? QString("<span style='color:#58d68d'><b>Faixa livre:</b> DMX %1–%2 (%3 canais).</span>")
+                        .arg(first).arg(last).arg(count->value())
+                    : QString("<span style='color:#ff6b6b'><b>Sobreposição:</b> DMX %1–%2 conflita com %3.</span>")
+                        .arg(first).arg(last).arg(overlaps.join(", "));
+            }
+            mapPreview->setText(status + "<br><b>Mapa:</b> " + channelMap.join("  ·  "));
+        };
         auto rebuild = [&] {
             channels.resize(count->value());
             table->setRowCount(count->value());
@@ -962,13 +995,18 @@ void ShowWorkspace::fixtures() {
                 table->setCellWidget(i, 2, reaction);
                 auto* idle = new QSpinBox; idle->setRange(0, 255); idle->setValue(channels[i].idle);
                 table->setCellWidget(i, 3, idle);
-                QObject::connect(role, &QComboBox::currentTextChanged, &editor, [&, i](const QString& r) { channels[i].role = r; });
+                QObject::connect(role, &QComboBox::currentTextChanged, &editor, [&, i](const QString& r) {
+                    channels[std::size_t(i)].role = r;
+                    updateMapPreview();
+                });
                 QObject::connect(reaction, &QComboBox::currentIndexChanged, &editor,
-                    [&, i](int source) { channels[i].audioSource = sole::AudioBandSource(source); });
+                    [&, i](int source) { channels[std::size_t(i)].audioSource = sole::AudioBandSource(source); });
                 QObject::connect(idle, &QSpinBox::valueChanged, &editor, [&, i](int v) { channels[i].idle = v; });
             }
+            updateMapPreview();
         };
         rebuild();
+        QObject::connect(address, &QSpinBox::valueChanged, &editor, [&](int) { updateMapPreview(); });
         QObject::connect(preset, &QComboBox::currentIndexChanged, &editor, [&](int index) {
             if (index == 0) return;
             if (index == 1) {

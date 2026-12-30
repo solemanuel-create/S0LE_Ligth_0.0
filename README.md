@@ -142,12 +142,13 @@ Cada entrega relevante deve:
 - **30/12/2026**: Tema dos diálogos unificado no stylesheet global (janelas, grupos, tabelas, listas, abas e textos); removido override visual exclusivo da janela de efeitos; tabelas de patch, cenas, cues e inspector com linhas alternadas.
 - **30/12/2026**: Menus receberam tooltips de orientação; removida atualização duplicada ao abrir projeto recente e agora um arquivo ausente gera aviso claro. O guia F1 foi alinhado aos menus e aos recursos de efeitos realmente expostos na interface.
 - **30/12/2026**: Editor de patch ganhou busca por nome, endereço ou quantidade de canais; seleção de fixture baseada em ID permanece correta após filtrar. Adicionar, duplicar e importar agora compartilham alocação de faixa DMX livre, com mensagem explícita quando não há espaço.
+- **30/12/2026**: Editor de perfil mostra o mapa de canais e a faixa DMX atualizados em tempo real; aponta endereço fora do universo ou sobreposição com fixture existente antes de salvar. Essa é uma validação local de patch, não uma confirmação física do mapa do aparelho.
 
 ### Próximas Entregas (Sprint Executiva)
 
 - **FASE 1 (parcial)**: Ícone multi-resolução runtime e recurso `.ico` do executável entregues; estilos de diálogo centralizados; inspeção visual manual nos tamanhos alvo ainda pendente.
 - **FASE 2 (parcial)**: Tooltips e revisão de caminhos dos cinco menus reais, remoção de atualização redundante e correção do guia F1 sobre efeitos; inspeção visual dos menus e revisão completa de redundâncias ainda pendentes.
-- **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal e busca do patch entregues; pré-visualização do mapa por perfil e validação visual/operacional ainda pendentes.
+- **FASE 3 (parcial)**: Modelos iniciais, importação/exportação, reação por canal, busca e pré-visualização ao vivo do mapa/faixa DMX entregues; validação visual e confirmação física dos perfis seguem pendentes.
 - **FASE 4**: Timeline/Cues BPM/Cues + 14 efeitos parametrizados; fallback seguro (guard SEH + log %TEMP%\sole-tick.log)
 - **FASE 5**: USB Open-DMX via FTDI (src/infrastructure); Faders por aparelho 0–100% com liveLevels persistido
 - **FASE 6**: Timeline/Cues completa; persistência {audioFile,bpm,snapToBeat,cues}; fechamento seguro automatizado
