@@ -1,4 +1,5 @@
 #include "show-workspace.hpp"
+#include "fixture-profile.hpp"
 #include "sole/fixture-plan.hpp"
 #include "sole/timeline-math.hpp"
 #include "sole/wav-waveform.hpp"
@@ -1097,52 +1098,20 @@ void ShowWorkspace::fixtures() {
         if (!file.open(QIODevice::ReadOnly)) {
             QMessageBox::warning(&dialog, "Perfil", "Não foi possível abrir o perfil."); return;
         }
-        QJsonParseError parseError{};
-        const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-            QMessageBox::warning(&dialog, "Perfil inválido",
-                "O arquivo não contém um objeto JSON válido: " + parseError.errorString()); return;
-        }
-        const QJsonObject root = document.object();
-        if (root["format"].toString() != "S0LE fixture profile" || root["version"].toInt(-1) != 1) {
-            QMessageBox::warning(&dialog, "Perfil incompatível",
-                "O arquivo não é um perfil S0LE compatível (formato esperado: S0LE fixture profile, versão 1)."); return;
-        }
-        const QString profileName = root["name"].toString().trimmed();
-        const QJsonArray channelsJson = root["channels"].toArray();
-        if (profileName.isEmpty() || channelsJson.isEmpty() || channelsJson.size() > 512) {
-            QMessageBox::warning(&dialog, "Perfil inválido",
-                "Informe um nome e entre 1 e 512 canais no perfil."); return;
+        FixtureProfileData profile;
+        QString profileError;
+        if (!parseFixtureProfile(file.readAll(), roles, profile, profileError)) {
+            QMessageBox::warning(&dialog, "Perfil inválido", profileError); return;
         }
         std::vector<ShowChannel> channels;
-        channels.reserve(std::size_t(channelsJson.size()));
-        for (int i = 0; i < channelsJson.size(); ++i) {
-            if (!channelsJson[i].isObject()) {
-                QMessageBox::warning(&dialog, "Perfil inválido",
-                    QString("O canal %1 não é um objeto de perfil.").arg(i + 1)); return;
-            }
-            const QJsonObject channel = channelsJson[i].toObject();
-            const QString role = channel["role"].toString();
-            const QJsonValue idleValue = channel["idle"];
-            const QJsonValue sourceValue = channel["audioSource"];
-            const double idleNumber = idleValue.isUndefined() ? 0.0 : idleValue.toDouble(-1.0);
-            const double sourceNumber = sourceValue.isUndefined()
-                ? double(int(sole::AudioBandSource::Effect)) : sourceValue.toDouble(-1.0);
-            if (!roles.contains(role) || !idleValue.isUndefined()
-                && (!idleValue.isDouble() || std::floor(idleNumber) != idleNumber || idleNumber < 0 || idleNumber > 255)
-                || !sourceValue.isUndefined()
-                && (!sourceValue.isDouble() || std::floor(sourceNumber) != sourceNumber || sourceNumber < 0 || sourceNumber > 4)) {
-                QMessageBox::warning(&dialog, "Perfil inválido",
-                    QString("Dados inválidos no canal %1. Confira a função, o valor aberto (0–255) e a reação (0–4).")
-                        .arg(i + 1)); return;
-            }
-            channels.push_back({role, int(idleNumber), sole::AudioBandSource(int(sourceNumber))});
-        }
+        channels.reserve(profile.channels.size());
+        for (const auto& channel : profile.channels)
+            channels.push_back({channel.role, channel.idle, sole::AudioBandSource(channel.audioSource)});
         const int address = findFreeAddress(int(channels.size()));
         if (address == 0) {
             QMessageBox::warning(&dialog, "Perfil", "Não há espaço no universo DMX para este perfil."); return;
         }
-        ShowFixture f{id(), profileName, address, channels};
+        ShowFixture f{id(), profile.name, address, channels};
         if (editFixture(f)) commit(f, -1);
     });
     connect(exportProfile, &QPushButton::clicked, &dialog, [&] {

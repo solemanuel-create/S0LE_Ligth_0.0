@@ -46,8 +46,8 @@ O roteiro está organizado em 6 prioridades executivas, focadas na autonomia do 
 - Exemplos validated: abrem sem erro; examples/ contém apenas arquivos 5/5 fixtures
 
 ### P6 - Qualidade, Testes e Documentação
-- CTest ampliado: effects_stress (14 tipos, 3 modos, 15000 ciclos), sole_audio_tests, núcleo de intensidade
-- Meta: 8/8+ em Debug, Release e ASan (SOLE_ENABLE_ASAN=ON)
+- CTest inclui `effects_stress` (14 tipos, 3 modos, 15000 ciclos), áudio, núcleo de intensidade e validação isolada de importação de perfis
+- Estado validado: 11/11 em Debug e Release; ASan continua como meta separada (`SOLE_ENABLE_ASAN=ON`)
 - Build validado preset vs2026 (MSVC v145, CMake 4.2+, Qt 6.8.3 MSVC 2022 x64)
 - README atualizado a cada entrega com registro datado; física vs. simulação declarada
 
@@ -146,6 +146,7 @@ Cada entrega relevante deve:
 - **30/12/2026**: Inspector reorganizado em grade 2×2 para ações de alinhamento/distribuição e colunas DMX dimensionadas para reduzir overflow. Em 1600×900, UI Automation confirmou o estado desarmado/saídas inativas e que as ações de alinhamento e cabeçalhos da tabela cabem nos limites da janela após o ajuste; o controle inferior de valores DMX fica na área rolável. Captura visual não pôde ser inspecionada nesta sessão; 800×550 e DPI alto seguem pendentes.
 - **30/12/2026**: Guia F1 corrigido para apontar o efeito de áudio à seção certa, explicar que a cor manual pausa o seguimento global e corrigir o texto do checklist de ativação da saída.
 - **30/12/2026**: Importação de perfil valida objeto JSON, assinatura/versão S0LE, nome, limite de canais e campos de cada canal; perfis incompatíveis ou canais inválidos agora são rejeitados com indicação clara, sem conversão silenciosa para função/reação padrão.
+- **30/12/2026**: Validação do perfil foi extraída para um parser testável fora da janela e conectada ao importador; novos casos cobrem JSON inválido, formato/versão, nome, canais, campos/ranges e preservação do resultado anterior em falhas. Build Debug/Release e CTest 11/11 em ambos passaram; nenhuma saída física foi exercitada.
 
 ### Próximas Entregas (Sprint Executiva)
 
