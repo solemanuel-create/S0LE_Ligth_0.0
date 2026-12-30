@@ -1,5 +1,6 @@
 #include "show-workspace.hpp"
 #include "fixture-profile.hpp"
+#include "timeline-data.hpp"
 #include "sole/fixture-plan.hpp"
 #include "sole/timeline-math.hpp"
 #include "sole/wav-waveform.hpp"
@@ -24,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonParseError>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -37,6 +39,7 @@
 #include <QSignalBlocker>
 #include <QScrollArea>
 #include <QScreen>
+#include <QSet>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -273,18 +276,32 @@ QStringList recentProjects() {
     settings.setValue("projects/recent", existing);
     return existing;
 }
-void createProjectBackup(const QString& path) {
-    if (!QFileInfo::exists(path)) return;
-    QString stamp = QString::number(QDateTime::currentMSecsSinceEpoch());
-    QString backup = path + ".bak-" + stamp;
-    QFile::copy(path, backup);
+bool createProjectBackup(const QString& path, QString& warning) {
+    warning.clear();
+    if (!QFileInfo::exists(path)) return true;
 
-    QFileInfo source(path);
-    QDir dir(source.absolutePath());
-    QStringList backups = dir.entryList(
-        {source.fileName() + ".bak-*"}, QDir::Files, QDir::Time);
+    const QString base = path + ".bak-" + QString::number(QDateTime::currentMSecsSinceEpoch());
+    QString backup = base;
+    for (int suffix = 1; QFileInfo::exists(backup); ++suffix)
+        backup = base + "-" + QString::number(suffix);
+
+    QFile source(path);
+    if (!source.copy(backup)) {
+        warning = "Não foi possível criar o backup do projeto: " + source.errorString();
+        return false;
+    }
+
+    const QFileInfo sourceInfo(path);
+    QDir dir(sourceInfo.absolutePath());
+    const QStringList backups = dir.entryList(
+        {sourceInfo.fileName() + ".bak-*"}, QDir::Files, QDir::Time);
+    QStringList failedRemovals;
     for (int i = 5; i < backups.size(); ++i)
-        dir.remove(backups.at(i));
+        if (!dir.remove(backups.at(i))) failedRemovals.append(backups.at(i));
+    if (!failedRemovals.isEmpty())
+        warning = "O backup foi criado, mas não foi possível remover backups antigos: "
+            + failedRemovals.join(", ");
+    return true;
 }
 }
 
@@ -395,16 +412,30 @@ void ShowWorkspace::saveProject(bool saveAs) {
     QJsonObject liveLevels;
     for (auto it=faderLevels_.begin();it!=faderLevels_.end();++it)
         if (it.value()!=100) liveLevels.insert(it.key(),it.value());
-    createProjectBackup(path);
+    QString backupWarning;
+    if (!createProjectBackup(path, backupWarning)) {
+        QMessageBox::warning(parent_, "Salvar", backupWarning);
+        return;
+    }
+    const QByteArray projectJson = QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
+                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"timeline",timeline},{"provisionalDemo",provisionalDemo_},{"audioFollow",audioFollow_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson();
     QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) ||
-        file.write(QJsonDocument(QJsonObject{{"version",1},{"fixtures",fixtures},{"scenes",scenes},
-                                            {"audioDevice",audioDevice_()},{"audioConfig",audioProjectConfig_},{"timeline",timeline},{"provisionalDemo",provisionalDemo_},{"audioFollow",audioFollow_},{"liveColors",encodeColors(colors_)},{"liveValues",encodeValues(rawOverrides_)},{"liveLevels",liveLevels}}).toJson()) < 0
-        || !file.commit()) {
-        QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto."); return;
+    QString saveError;
+    if (!file.open(QIODevice::WriteOnly))
+        saveError = file.errorString();
+    else if (file.write(projectJson) != projectJson.size()) {
+        saveError = file.errorString();
+        file.cancelWriting();
+    } else if (!file.commit())
+        saveError = file.errorString();
+    if (!saveError.isEmpty()) {
+        QMessageBox::warning(parent_, "Salvar", "Não foi possível salvar o projeto: " + saveError);
+        return;
     }
     path_ = path; dirty_ = false;
     rememberRecentProject(path);
+    if (!backupWarning.isEmpty())
+        QMessageBox::warning(parent_, "Salvar", "O projeto foi salvo. " + backupWarning);
 }
 bool ShowWorkspace::validPatch(QString* reason) const {
     std::array<bool, 512> used{};
@@ -566,7 +597,17 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
     if (path.isEmpty()) return;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) { QMessageBox::warning(parent_, "Abrir", "Falha ao abrir arquivo."); return; }
-    auto root = QJsonDocument::fromJson(file.readAll()).object();
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        QMessageBox::warning(parent_, "Abrir", "O projeto não contém JSON válido: " + parseError.errorString());
+        return;
+    }
+    if (!document.isObject()) {
+        QMessageBox::warning(parent_, "Abrir", "A raiz do projeto precisa ser um objeto JSON.");
+        return;
+    }
+    const QJsonObject root = document.object();
     std::vector<ShowFixture> fixtures;
     std::vector<ShowScene> scenes;
     QMap<QString, bool> ids;
@@ -605,25 +646,38 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
         }
         if (!s.name.isEmpty()) scenes.push_back(s);
     }
-    cues_.clear();
-    QJsonObject timeline = root["timeline"].toObject();
-    timelineAudioFile_ = timeline["audioFile"].toString();
-    timelineBpm_ = qBound(1, timeline["bpm"].toInt(120), 300);
-    timelineSnapToBeat_ = timeline["snapToBeat"].toBool(false);
-    for (const auto& v : timeline["cues"].toArray()) {
-        QJsonObject cue = v.toObject();
-        cues_.push_back({cue["name"].toString("Cue"), cue["sceneName"].toString(),
-                         qMax(qint64(0), cue["timestampMs"].toVariant().toLongLong()),
-                         qBound(0, cue["durationMs"].toInt(1000), 3600000)});
+    QSet<QString> sceneNames;
+    for (const auto& scene : scenes) {
+        if (sceneNames.contains(scene.name)) {
+            QMessageBox::warning(parent_, "Abrir", "O projeto contém nomes de cena duplicados.");
+            return;
+        }
+        sceneNames.insert(scene.name);
     }
+    TimelineData timelineData;
+    QString timelineError;
+    if (!parseTimelineData(root.value("timeline"), sceneNames, timelineData, timelineError)) {
+        QMessageBox::warning(parent_, "Abrir", timelineError);
+        return;
+    }
+    std::vector<ShowCue> cues;
+    cues.reserve(timelineData.cues.size());
+    for (const auto& cue : timelineData.cues)
+        cues.push_back({cue.name, cue.sceneName, cue.timestampMs, cue.durationMs});
     auto old = fixtures_; fixtures_ = fixtures;
     if (!valid || !validPatch()) {
         fixtures_ = old; QMessageBox::warning(parent_, "Abrir", "Projeto inválido ou patch sobreposto."); return;
     }
-    blackout(); dmx_.close(); outputEnabled_ = false; scenes_ = scenes; path_ = path; dirty_ = false;
+    blackout(); dmx_.close(); outputEnabled_ = false;
+    scenes_ = std::move(scenes);
+    cues_ = std::move(cues);
+    timelineAudioFile_ = timelineData.audioFile;
+    timelineBpm_ = timelineData.bpm;
+    timelineSnapToBeat_ = timelineData.snapToBeat;
+    path_ = path; dirty_ = false;
     provisionalDemo_ = root["provisionalDemo"].toBool(false);
     audioProjectConfig_ = root["audioConfig"].toObject();
-    auto liveColors=root["liveColors"].toObject();
+    const auto liveColors = root["liveColors"].toObject();
     for (auto it=liveColors.begin();it!=liveColors.end();++it) {
         QColor c(it.value().toString()); if (c.isValid() && ids.contains(it.key())) colors_[it.key()]=c;
     }
@@ -636,7 +690,7 @@ void ShowWorkspace::openProject(const QString& selectedPath) {
         rawOverrides_.clear();
     }
     faderLevels_.clear();
-    auto liveLevels=root["liveLevels"].toObject();
+    const auto liveLevels=root["liveLevels"].toObject();
     for (auto it=liveLevels.begin();it!=liveLevels.end();++it)
         if (ids.contains(it.key())) faderLevels_[it.key()]=qBound(0,it.value().toInt(100),100);
     selectAudio_(root["audioDevice"].toString());
@@ -1249,9 +1303,25 @@ void ShowWorkspace::scenes() {
         list->setCurrentRow(-1); name->clear(); draft.clear(); draftValues.clear(); display();
     });
     connect(save, &QPushButton::clicked, &dialog, [&] {
-        auto n = name->text().trimmed(); if (n.isEmpty()) return;
-        int i = list->currentRow();
-        if (i < 0) scenes_.push_back({n,draft,draftValues}); else scenes_[i] = {n,draft,draftValues};
+        const QString n = name->text().trimmed();
+        if (n.isEmpty()) {
+            QMessageBox::warning(&dialog, "Cena", "Informe um nome para a cena.");
+            return;
+        }
+        const int i = list->currentRow();
+        for (int j = 0; j < int(scenes_.size()); ++j) {
+            if (j != i && scenes_[j].name.compare(n, Qt::CaseInsensitive) == 0) {
+                QMessageBox::warning(&dialog, "Cena", "Já existe uma cena com esse nome.");
+                return;
+            }
+        }
+        if (i < 0) scenes_.push_back({n,draft,draftValues});
+        else {
+            const QString oldName = scenes_[i].name;
+            scenes_[i] = {n,draft,draftValues};
+            for (auto& cue : cues_)
+                if (cue.sceneName == oldName) cue.sceneName = n;
+        }
         changed(); fill();
     });
     connect(play, &QPushButton::clicked, &dialog, [&] {
@@ -1373,7 +1443,7 @@ void ShowWorkspace::timeline() {
     layout->addWidget(table, 1);
 
     auto fill = [&] {
-        std::sort(cues_.begin(), cues_.end(), [](const ShowCue& a, const ShowCue& b) {
+        std::stable_sort(cues_.begin(), cues_.end(), [](const ShowCue& a, const ShowCue& b) {
             return a.timestampMs < b.timestampMs;
         });
         std::vector<qint64> cueTimes;
@@ -1721,14 +1791,25 @@ void ShowWorkspace::output() {
     layout->addWidget(device);
     auto* enable = new QPushButton(outputEnabled_ ? "Desativar saída" : "Ativar saída USB");
     layout->addWidget(enable);
-    auto* status = new QLabel(outputEnabled_ ? "Saída ativa." : "Saída desativada.");
+    const std::string deviceError = dmx_.error();
+    const QString initialStatus = outputEnabled_ ? "Saída ativa."
+        : !deviceError.empty() ? QString::fromStdString(deviceError)
+        : device->count() == 0 ? "Saída desativada. Nenhuma interface FTDI encontrada."
+                               : "Saída desativada.";
+    auto* status = new QLabel(initialStatus);
     status->setWordWrap(true); layout->addWidget(status);
     connect(enable, &QPushButton::clicked, &dialog, [&] {
         if (outputEnabled_) {
             outputEnabled_ = false; probeFixture_ = -1; dmx_.close();
             enable->setText("Ativar saída USB"); status->setText("Saída desativada."); return;
         }
-        if (device->currentIndex() < 0) { status->setText("Nenhum FTDI disponível."); return; }
+        if (device->currentIndex() < 0) {
+            const std::string error = dmx_.error();
+            status->setText(error.empty()
+                ? "Nenhuma interface FTDI encontrada. Verifique a conexão e o driver D2XX."
+                : QString::fromStdString(error));
+            return;
+        }
         QString warning = "A interface enviará 512 canais. Canais sem função atribuída ficam em zero. Confirme que o universo está reservado ao S0LE.";
         if (provisionalDemo_) warning += "\n\nO perfil de demonstração é provisório. Confira os canais pela sonda antes de transmitir. Canais incorretos podem acionar efeitos.";
         if (QMessageBox::warning(&dialog, "Autorizar saída", warning,

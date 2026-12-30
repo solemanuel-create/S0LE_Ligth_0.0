@@ -70,13 +70,23 @@ std::vector<FtdiDevice> OpenDmx::devices() {
     auto& p = *impl_;
     if (!p.dll || p.handle) return out;
     DWORD n = 0;
-    if (p.count(&n)) return out;
+    const Impl::Status countStatus = p.count(&n);
+    if (countStatus) {
+        p.message = "FT_CreateDeviceInfoList: " + std::to_string(countStatus);
+        return out;
+    }
     for (DWORD i = 0; i < n; ++i) {
         DWORD flags, type, id, location;
         char serial[16]{}, description[64]{};
-        if (!p.detail(i, &flags, &type, &id, &location, serial, description, nullptr)
-            && serial[0]) out.push_back({serial, description});
+        const Impl::Status detailStatus = p.detail(i, &flags, &type, &id, &location,
+                                                    serial, description, nullptr);
+        if (detailStatus) {
+            p.message = "FT_GetDeviceInfoDetail: " + std::to_string(detailStatus);
+            return {};
+        }
+        if (serial[0]) out.push_back({serial, description});
     }
+    p.message.clear();
     return out;
 }
 bool OpenDmx::open(const std::string& serial) {
@@ -94,11 +104,16 @@ bool OpenDmx::open(const std::string& serial) {
     p.data = {};
     p.message.clear();
     p.worker = std::jthread([&p](std::stop_token stop) {
+        constexpr auto framePeriod = std::chrono::milliseconds(25);
+        auto nextFrame = std::chrono::steady_clock::now();
         while (!stop.stop_requested()) {
             sole::DmxFrame frame;
             { std::lock_guard lock(p.mutex); frame = p.data; }
             if (!p.send(frame)) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            nextFrame += framePeriod;
+            const auto now = std::chrono::steady_clock::now();
+            if (nextFrame < now) nextFrame = now;
+            std::this_thread::sleep_until(nextFrame);
         }
         if (!p.failure) p.send(sole::DmxFrame{});
     });
